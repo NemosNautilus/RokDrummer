@@ -1,9 +1,9 @@
 # 🥁 Rok Drummer
 
-**© TrojanNemo, 2015–2025**  
+**© TrojanNemo, 2015–2026**  
 *Dedicated to the rhythm gaming community*
 
-![Rok Drummer](https://nemosnautilus.com/drums/drumrokkerv130.jpg)
+![Rok Drummer](https://nemosnautilus.com/drums/drumrokkerv200.jpg)
 
 ---
 
@@ -29,6 +29,7 @@ Rok Drummer is currently confirmed to work with:
 - 🥁 **Electronic drum kits**  
   connected via Xbox 360 or PlayStation 3 **MIDI Pro Adapter (MPA)**
 - 🎮 **PlayStation 3 Guitar Hero 5 wireless drums**
+- 🎮 **PlayStation 5 Stage Tour drums connected via USB cable on PC mode**
 
 If you can confirm support for other kits, please let me know.
 
@@ -38,7 +39,7 @@ If you have a drum set that *almost* works, I may be able to add support with yo
 
 ## Drum Kits
 
-Rok Drummer includes **five drum kits**, matching those found in **Rock Band 3 Practice Mode**.
+Rok Drummer includes **sixteen (16) preloaded drum kits**.
 
 ### Custom Drum Kits
 
@@ -114,29 +115,16 @@ Enable Play-Along Mode by:
 
 - Clicking `Options → Play-along mode`
 - Pressing **F5**
-- Dragging a **CON / LIVE** file onto Rok Drummer
+- Dragging a **Rock Band CON / LIVE file** or a **Clone Hero / YARG .ini file** file onto Rok Drummer
 
 ### Features
 
 - Plays song audio
-- Displays the **Expert drum chart**
-- Supports:
-- Expert
-- Hard
-- Medium
-- Easy  
-*(if charted)*
+- Displays **all charted difficulties, defaults to Expert but Hard/Medium/Easy can be selected from the drop-down**
 
 > ⚠️ Chart visualization is best-effort and **not accurate enough for testing songs** — always test in-game.
 
 Charts update **in real time** without stopping playback.
-
-### Visual Styles
-
-- Default: vertical scrolling
-- Rock Band–style highway:
-- Right-click the track
-- Select **Style → Rock Band**
 
 ---
 
