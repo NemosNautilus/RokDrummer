@@ -3,7 +3,7 @@
 **© TrojanNemo, 2015–2026**  
 *Dedicated to the rhythm gaming community*
 
-![Rok Drummer](https://nemosnautilus.com/drums/drumrokkerv200.jpg)
+![Rok Drummer](https://nemosnautilus.com/drums/rokdrummerv200.jpg)
 
 ---
 
