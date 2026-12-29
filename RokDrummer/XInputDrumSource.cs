@@ -41,7 +41,8 @@ namespace RokDrummer
             this.profile = profile;
         }
 
-        public string DisplayName => "XInput player " + (player + 1) + " / " + profile;
+        public string DisplayName => "XInput player " + (player + 1) + " / " +
+    (profile == DrumControllerProfile.StageTour ? "Stage Tour" : profile.ToString());
         public bool IsConnected => IsSlotConnected(player);
         public static bool IsSlotConnected(int slot) => XInput.GetCapabilities(slot, DeviceQueryType.Any, out _);
 

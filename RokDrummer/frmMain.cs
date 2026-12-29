@@ -256,6 +256,7 @@ namespace RokDrummer
                 ["PS3EKit"] = pS3EKit.Checked,
                 ["PS3GH5Kit"] = pS3GH5Kit.Checked,
                 ["PS4RB4Kit"] = pS4RB4.Checked,
+                ["PCStageTourKit"] = pcStageTour.Checked,
                 // Store just the layout name so moving the application does not break it.
                 ["LayoutPath"] = Path.GetFileName(CurrentLayout.TrimEnd('\\', '/')),
                 ["ShowChartSelection"] = showChartSelection.Checked,
@@ -392,13 +393,18 @@ namespace RokDrummer
             ActiveDrumKit = settings.Text("LastActiveKit");
 
             // Exactly one controller model is restored. Legacy configs did not save RB4/PS4.
-            var selectedKit = settings.Boolean("RockBand1Kit", false) ? rockBand1 :
-                settings.Boolean("RockBand4Kit", false) ? rockBand4 :
-                settings.Boolean("PS3EKit", false) ? pS3EKit :
-                settings.Boolean("PS3GH5Kit", false) ? pS3GH5Kit :
-                settings.Boolean("PS4RB4Kit", false) ? pS4RB4 : rockBand2;
-            foreach (var item in new[] { rockBand1, rockBand2, rockBand4, pS3EKit, pS3GH5Kit, pS4RB4 })
-                item.Checked = item == selectedKit;
+            var selectedKit = settings.Boolean("PCStageTourKit", false) ? pcStageTour :
+            settings.Boolean("RockBand1Kit", false) ? rockBand1 :
+            settings.Boolean("RockBand4Kit", false) ? rockBand4 :
+            settings.Boolean("PS3EKit", false) ? pS3EKit :
+            settings.Boolean("PS3GH5Kit", false) ? pS3GH5Kit :
+            settings.Boolean("PS4RB4Kit", false) ? pS4RB4 : rockBand2;
+
+                    foreach (var item in new[] { rockBand1, rockBand2, rockBand4,
+            pS3EKit, pS3GH5Kit, pS4RB4, pcStageTour })
+                    {
+                        item.Checked = item == selectedKit;
+                    }
 
             showChartSelection.Checked = settings.Boolean("ShowChartSelection", showChartSelection.Checked);
             autoPlayWithChart.Checked = settings.Boolean("AutoPlayChart", autoPlayWithChart.Checked);
@@ -722,6 +728,7 @@ namespace RokDrummer
             if (rockBand1.Checked) return DrumControllerProfile.RockBand1;
             if (rockBand4.Checked) return DrumControllerProfile.RockBand4;
             if (pS4RB4.Checked) return DrumControllerProfile.PS4RB4;
+            if (pcStageTour.Checked) return DrumControllerProfile.StageTour;
             return DrumControllerProfile.RockBand2;
         }
 
@@ -770,6 +777,7 @@ namespace RokDrummer
             if (lblConnect.Text != status) lblConnect.Text = status;
             lblConnect.ForeColor = connected ? Color.LawnGreen : Color.Firebrick;
             DrumsTimer.Enabled = connected && !customizeLayout.Checked && !closing;
+            debugDrumInput.Enabled = connected;
             lblDebug.Visible = connected && debugDrumInput.Checked;
             if (!connected)
             {

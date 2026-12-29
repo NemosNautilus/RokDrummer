@@ -17,7 +17,7 @@ namespace RokDrummer
 
     internal enum DrumControllerProfile
     {
-        RockBand1, RockBand2, RockBand4, PS3EKit, PS3GH5Kit, PS4RB4
+        RockBand1, RockBand2, RockBand4, PS3EKit, PS3GH5Kit, PS4RB4, StageTour
     }
 
     // Reusable, transport-independent poll result. Explicit strikes allow event-driven
