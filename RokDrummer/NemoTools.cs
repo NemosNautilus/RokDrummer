@@ -2,6 +2,7 @@
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.Drawing;
+using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Runtime.InteropServices;
@@ -19,44 +20,52 @@ namespace RokDrummer
             //matrix must be float[output_channels, input_channels]
             var matrix = new float[2, chans];
             var ArrangedChannels = ArrangeStreamChannels(chans, true);
+            int drumStart = Math.Max(0, song.ChannelsDrumsStart);
             if (song.ChannelsDrums > 0 && (stems.Contains("drums") || stems.Contains("allstems")))
             {
                 //for drums it's a bit tricky because of the possible combinations
                 switch (song.ChannelsDrums)
                 {
+                    case 1:
+                        matrix = DoMatrixPanning(song, matrix, ArrangedChannels, 1, drumStart);
+                        break;
                     case 2:
                         //stereo kit
-                        matrix = DoMatrixPanning(song, matrix, ArrangedChannels, 2, 0);
+                        matrix = DoMatrixPanning(song, matrix, ArrangedChannels, 2, drumStart);
                         break;
                     case 3:
                         //mono kick
-                        matrix = DoMatrixPanning(song, matrix, ArrangedChannels, 1, 0);
+                        matrix = DoMatrixPanning(song, matrix, ArrangedChannels, 1, drumStart);
                         //stereo kit
-                        matrix = DoMatrixPanning(song, matrix, ArrangedChannels, 2, 1);
+                        matrix = DoMatrixPanning(song, matrix, ArrangedChannels, 2, drumStart + 1);
                         break;
                     case 4:
                         //mono kick
-                        matrix = DoMatrixPanning(song, matrix, ArrangedChannels, 1, 0);
+                        matrix = DoMatrixPanning(song, matrix, ArrangedChannels, 1, drumStart);
                         //mono snare
-                        matrix = DoMatrixPanning(song, matrix, ArrangedChannels, 1, 1);
+                        matrix = DoMatrixPanning(song, matrix, ArrangedChannels, 1, drumStart + 1);
                         //stereo kit
-                        matrix = DoMatrixPanning(song, matrix, ArrangedChannels, 2, 2);
+                        matrix = DoMatrixPanning(song, matrix, ArrangedChannels, 2, drumStart + 2);
                         break;
                     case 5:
                         //mono kick
-                        matrix = DoMatrixPanning(song, matrix, ArrangedChannels, 1, 0);
+                        matrix = DoMatrixPanning(song, matrix, ArrangedChannels, 1, drumStart);
                         //stereo snare
-                        matrix = DoMatrixPanning(song, matrix, ArrangedChannels, 2, 1);
+                        matrix = DoMatrixPanning(song, matrix, ArrangedChannels, 2, drumStart + 1);
                         //stereo kit
-                        matrix = DoMatrixPanning(song, matrix, ArrangedChannels, 2, 3);
+                        matrix = DoMatrixPanning(song, matrix, ArrangedChannels, 2, drumStart + 3);
                         break;
                     case 6:
                         //stereo kick
-                        matrix = DoMatrixPanning(song, matrix, ArrangedChannels, 2, 0);
+                        matrix = DoMatrixPanning(song, matrix, ArrangedChannels, 2, drumStart);
                         //stereo snare
-                        matrix = DoMatrixPanning(song, matrix, ArrangedChannels, 2, 2);
+                        matrix = DoMatrixPanning(song, matrix, ArrangedChannels, 2, drumStart + 2);
                         //stereo kit
-                        matrix = DoMatrixPanning(song, matrix, ArrangedChannels, 2, 4);
+                        matrix = DoMatrixPanning(song, matrix, ArrangedChannels, 2, drumStart + 4);
+                        break;
+                    default:
+                        // Unusual layouts: retain all declared drum channels instead of dropping them.
+                        matrix = DoMatrixPanning(song, matrix, ArrangedChannels, song.ChannelsDrums, drumStart);
                         break;
                 }
             }
@@ -88,16 +97,17 @@ namespace RokDrummer
             //channel = channel + song.ChannelsCrowd;
             if ((stems.Contains("backing") || stems.Contains("allstems"))) //song.ChannelsBacking > 0 &&  ---- should always be enabled per specifications
             {
-                var backing = song.ChannelsTotal - song.ChannelsBass - song.ChannelsDrums - song.ChannelsGuitar - song.ChannelsKeys - song.ChannelsVocals - song.ChannelsCrowd;
+                int total = chans;
+                var backing = total - song.ChannelsBass - song.ChannelsDrums - song.ChannelsGuitar - song.ChannelsKeys - song.ChannelsVocals - song.ChannelsCrowd;
                 if (backing > 0) //backing not required 
                 {
-                    if (song.ChannelsCrowdStart + song.ChannelsCrowd == song.ChannelsTotal) //crowd channels are last
+                    if (song.ChannelsCrowdStart + song.ChannelsCrowd == total) //crowd channels are last
                     {
                         matrix = DoMatrixPanning(song, matrix, ArrangedChannels, backing, song.ChannelsCrowdStart - backing);//channel);                        
                     }
                     else
                     {
-                        matrix = DoMatrixPanning(song, matrix, ArrangedChannels, backing, song.ChannelsTotal - backing);//channel);
+                        matrix = DoMatrixPanning(song, matrix, ArrangedChannels, backing, total - backing);//channel);
                     }
                 }
             }
@@ -135,19 +145,19 @@ namespace RokDrummer
                         channels[0] = 0;
                         channels[1] = 2;
                         channels[2] = 1;
-                        channels[3] = 4;
-                        channels[4] = 5;
-                        channels[5] = 6;
+                        channels[3] = 5;
+                        channels[4] = 6;
+                        channels[5] = 4;
                         channels[6] = 3;
                         break;
                     case 8:
                         channels[0] = 0;
                         channels[1] = 2;
                         channels[2] = 1;
-                        channels[3] = 4;
-                        channels[4] = 5;
-                        channels[5] = 6;
-                        channels[6] = 7;
+                        channels[3] = 6;
+                        channels[4] = 4;
+                        channels[5] = 7;
+                        channels[6] = 5;
                         channels[7] = 3;
                         break;
                     default:
@@ -165,6 +175,15 @@ namespace RokDrummer
 
         private static float[,] DoMatrixPanning(SongData song, float[,] in_matrix, IList<int> ArrangedChannels, int inst_channels, int curr_channel)
         {
+            if (inst_channels <= 0 || curr_channel < 0 || curr_channel >= ArrangedChannels.Count) return in_matrix;
+            inst_channels = Math.Min(inst_channels, ArrangedChannels.Count - curr_channel);
+            if (inst_channels > 2)
+            {
+                // Preserve each channel of a multi-channel stem, including unusual backing stems.
+                for (int i = 0; i < inst_channels; i++)
+                    DoMatrixPanning(song, in_matrix, ArrangedChannels, 1, curr_channel + i);
+                return in_matrix;
+            }
             //by default matrix values will be 0 = 0 volume
             //if nothing is assigned here, it stays at 0 so that channel won't be played
             //otherwise we assign a volume level based on the dta volumes
@@ -173,8 +192,8 @@ namespace RokDrummer
             var matrix = in_matrix;
 
             //split attenuation and panning info from DTA file for index access
-            var volumes = song.AttenuationValues.Split(new char[0], StringSplitOptions.RemoveEmptyEntries);
-            var pans = song.PanningValues.Split(new char[0], StringSplitOptions.RemoveEmptyEntries);
+            var volumes = (song.AttenuationValues ?? "").Split(new char[0], StringSplitOptions.RemoveEmptyEntries);
+            var pans = (song.PanningValues ?? "").Split(new char[0], StringSplitOptions.RemoveEmptyEntries);
 
             //BASS.NET lets us specify maximum volume when converting dB to Level
             //in case we want to change this letter, it's only one value to change
@@ -185,7 +204,7 @@ namespace RokDrummer
             float vol;
             try
             {
-                vol = (float)Utils.DBToLevel(Convert.ToDouble(volumes[ArrangedChannels[curr_channel]]), max_dB);
+                vol = (float)Utils.DBToLevel(double.Parse(volumes[ArrangedChannels[curr_channel]], CultureInfo.InvariantCulture), max_dB);
             }
             catch (Exception)
             {
@@ -216,7 +235,7 @@ namespace RokDrummer
                 double pan;
                 try
                 {
-                    pan = Convert.ToDouble(pans[ArrangedChannels[curr_channel]]);
+                    pan = double.Parse(pans[ArrangedChannels[curr_channel]], CultureInfo.InvariantCulture);
                 }
                 catch (Exception)
                 {
@@ -233,8 +252,8 @@ namespace RokDrummer
                 }
             }
             return matrix;
-        }       
-             
+        }
+
         /// <summary>
         /// Simple function to safely delete files
         /// </summary>
@@ -249,7 +268,7 @@ namespace RokDrummer
             catch (Exception)
             { }
         }
-        
+
         /// <summary>
         /// Returns string with correctly formatted characters
         /// </summary>
@@ -278,7 +297,7 @@ namespace RokDrummer
             line = line.Replace("�", "");
             line = line.Replace("E½", "");
             return line;
-        }                        
+        }
 
         public Image NemoLoadImage(string file)
         {
@@ -296,64 +315,62 @@ namespace RokDrummer
 
         public MidiFile NemoLoadMIDI(string midi_in)
         {
-            //NAudio is limited in its ability to read some non-standard MIDIs
-            //before this step was added, 3 different errors would prevent this program from reading
-            //MIDIs with those situations
-            //thanks raynebc we can fix them first and load the fixed MIDIs
-            var midishrink = Application.StartupPath + "\\bin\\midishrink.exe";
-            if (!File.Exists(midishrink)) return null;
-            var midi_out = Application.StartupPath + "\\bin\\fix.mid";
-            DeleteFile(midi_out);
-            MidiFile MIDI;
             try
             {
-                MIDI = new MidiFile(midi_in, false);
+                return new MidiFile(midi_in, false);
             }
-            catch (Exception)
+            catch (Exception firstError)
             {
-                var folder = Path.GetDirectoryName(midi_in) ?? Environment.CurrentDirectory;
-                var startInfo = new ProcessStartInfo
+                // First normalize running status and malformed SMPTE meta events in managed code.
+                if (MidiCompatibility.TryNormalize(midi_in, out byte[] repaired))
                 {
-                    CreateNoWindow = true,
-                    RedirectStandardOutput = true,
-                    UseShellExecute = false,
-                    FileName = Application.StartupPath + "\\bin\\midishrink.exe",
-                    Arguments = "\"" + midi_in + "\" \"" + midi_out + "\"",
-                    WorkingDirectory = folder
-                };
-                var start = (DateTime.Now.Minute * 60) + DateTime.Now.Second;
-                var process = Process.Start(startInfo);
-                do
-                {
-                    //this code checks for possible memory leak in midishrink
-                    //typical usage outputs a fixed file in 1 second or less, at 15 seconds there's a problem
-                    if ((DateTime.Now.Minute * 60) + DateTime.Now.Second - start < 15) continue;
-                    break;
-
-                } while (!process.HasExited);
-                if (!process.HasExited)
-                {
-                    process.Kill();
-                    process.Dispose();
-                }
-                if (File.Exists(midi_out))
-                {
+                    var repairedPath = Path.Combine(Path.GetTempPath(), "RokDrummer-midi-" + Guid.NewGuid().ToString("N") + ".mid");
                     try
                     {
-                        MIDI = new MidiFile(midi_out, false);
+                        File.WriteAllBytes(repairedPath, repaired);
+                        return new MidiFile(repairedPath, false);
                     }
-                    catch (Exception)
-                    {
-                        MIDI = null;
-                    }
+                    catch (Exception retryError) { Debug.WriteLine(retryError); }
+                    finally { DeleteFile(repairedPath); }
                 }
-                else
+                // Other malformed MIDI files still use the legacy fallback.
+                var midishrink = Path.Combine(Application.StartupPath, "bin", "midishrink.exe");
+                if (!File.Exists(midishrink))
+                    throw new InvalidDataException("MIDI parsing failed and midishrink.exe is unavailable.", firstError);
+
+                var midi_out = Path.Combine(Path.GetTempPath(), "RokDrummer-midi-" + Guid.NewGuid().ToString("N") + ".mid");
+                try
                 {
-                    MIDI = null;
+                    var startInfo = new ProcessStartInfo
+                    {
+                        CreateNoWindow = true,
+                        UseShellExecute = false,
+                        FileName = midishrink,
+                        Arguments = "\"" + midi_in + "\" \"" + midi_out + "\"",
+                        WorkingDirectory = Path.GetDirectoryName(midi_in) ?? Environment.CurrentDirectory
+                    };
+                    using (var process = Process.Start(startInfo))
+                    {
+                        if (process == null) throw new IOException("Unable to start midishrink.");
+                        if (!process.WaitForExit(15000))
+                        {
+                            try { process.Kill(); process.WaitForExit(); } catch { }
+                            throw new TimeoutException("MIDI repair timed out.");
+                        }
+                        if (process.ExitCode != 0 || !File.Exists(midi_out))
+                            throw new InvalidDataException("midishrink could not repair that MIDI.", firstError);
+                    }
+                    return new MidiFile(midi_out, false);
+                }
+                catch (Exception repairError)
+                {
+                    throw new InvalidDataException(firstError.Message + " (MIDI repair failed: " + repairError.Message + ")", firstError);
+                }
+                finally
+                {
+                    DeleteFile(midi_out);
                 }
             }
-            DeleteFile(midi_out);  //the file created in the loop is useless, delete it
-            return MIDI;
         }
 
         /// <summary>
@@ -374,7 +391,7 @@ namespace RokDrummer
                 line = "";
             }
             return line.Trim();
-        }        
+        }
 
         /// <summary>
         /// Loads and formats help file for display on the HelpForm
@@ -401,6 +418,8 @@ namespace RokDrummer
             }
 
             return message;
-        }                         
+        }
     }
 }
+
+

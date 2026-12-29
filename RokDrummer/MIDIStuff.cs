@@ -17,6 +17,8 @@ namespace RokDrummer
         public MIDIChart MIDI_Chart;
         private long LengthLong;
         public List<PracticeSection> PracticeSessions;
+        public IReadOnlyList<HighwayBeat> HighwayBeats { get; private set; } = Array.Empty<HighwayBeat>();
+        public string LastError { get; private set; }
         private const int DRUM_SOLO = 103;
         private const int DRUM_FILL = 120;
         private const int DRUM_OD = 116;
@@ -26,68 +28,48 @@ namespace RokDrummer
             MIDI_Chart = new MIDIChart();
             MIDI_Chart.Initialize();
             PracticeSessions = new List<PracticeSection>();
+            HighwayBeats = Array.Empty<HighwayBeat>();
+            LastError = null;
         }
 
-        public bool ReadMIDIFile(string midi)
+        public bool ReadMIDIFile(string midi, bool cloneHeroChart = false, bool fiveLaneDrums = false)
         {
-            if (!File.Exists(midi)) return false;
-            var Tools = new NemoTools();
+            Initialize();
             LengthLong = 0;
             MIDIFile = null;
-            MIDIFile = Tools.NemoLoadMIDI(midi);
-            if (MIDIFile == null) return false;
             try
             {
+                if (!File.Exists(midi)) throw new FileNotFoundException("MIDI file not found.", midi);
+                MIDIFile = new NemoTools().NemoLoadMIDI(midi);
+                if (MIDIFile == null) throw new InvalidDataException("MIDI parser returned no data.");
                 TicksPerQuarter = MIDIFile.DeltaTicksPerQuarterNote;
+                if (TicksPerQuarter <= 0) throw new InvalidDataException("Invalid MIDI resolution.");
                 BuildTempoList();
+                IList<MidiEvent> drumTrack = null;
+                int drumPriority = 0;
                 for (var i = 0; i < MIDIFile.Events.Tracks; i++)
                 {
-                    var trackname = MIDIFile.Events[i][0].ToString();
-                    if (trackname.Contains("DRUMS") && !trackname.Contains("BAND"))
+                    var track = MIDIFile.Events[i];
+                    if (track == null || track.Count == 0) continue;
+                    LengthLong = Math.Max(LengthLong, track[track.Count - 1].AbsoluteTime);
+                    var trackname = track.OfType<TextEvent>()
+                        .FirstOrDefault(x => x.MetaEventType == MetaEventType.SequenceTrackName)?.Text?.Trim();
+                    int priority = string.Equals(trackname, "PART DRUMS", StringComparison.OrdinalIgnoreCase) ? 3 :
+                        string.Equals(trackname, "PART DRUMS_2X", StringComparison.OrdinalIgnoreCase) ? 2 :
+                        string.Equals(trackname, "DRUMS", StringComparison.OrdinalIgnoreCase) ? 1 : 0;
+                    if (priority > drumPriority)
                     {
-                        GetDiscoFlips(MIDIFile.Events[i]);
-                        List<MIDINote> toadd;
-
-                        //expert
-                        GetToms(MIDIFile.Events[i]);
-                        MIDI_Chart.DrumsX.Overdrive = GetSpecialMarker(MIDIFile.Events[i], DRUM_OD);
-                        CheckMIDITrack(MIDIFile.Events[i], MIDI_Chart.DrumsX.ValidNotes, out toadd, true);
-                        MIDI_Chart.DrumsX.ChartedNotes.AddRange(toadd);
-                        MIDI_Chart.DrumsX.Solos = GetSpecialMarker(MIDIFile.Events[i], DRUM_SOLO);
-                        MIDI_Chart.DrumsX.Fills = GetSpecialMarker(MIDIFile.Events[i], DRUM_FILL);
-
-                        //hard
-                        CheckMIDITrack(MIDIFile.Events[i], MIDI_Chart.DrumsH.ValidNotes, out toadd, true);
-                        MIDI_Chart.DrumsH.ChartedNotes.AddRange(toadd);
-                        MIDI_Chart.DrumsH.Toms = MIDI_Chart.DrumsX.Toms;
-                        MIDI_Chart.DrumsH.Overdrive = MIDI_Chart.DrumsX.Overdrive;
-                        MIDI_Chart.DrumsH.Solos = MIDI_Chart.DrumsX.Solos;
-                        MIDI_Chart.DrumsH.Fills = MIDI_Chart.DrumsX.Fills;
-
-                        //medium
-                        CheckMIDITrack(MIDIFile.Events[i], MIDI_Chart.DrumsM.ValidNotes, out toadd, true);
-                        MIDI_Chart.DrumsM.ChartedNotes.AddRange(toadd);
-                        MIDI_Chart.DrumsM.Toms = MIDI_Chart.DrumsX.Toms;
-                        MIDI_Chart.DrumsM.Overdrive = MIDI_Chart.DrumsX.Overdrive;
-                        MIDI_Chart.DrumsM.Solos = MIDI_Chart.DrumsX.Solos;
-                        MIDI_Chart.DrumsM.Fills = MIDI_Chart.DrumsX.Fills;
-
-                        //easy
-                        CheckMIDITrack(MIDIFile.Events[i], MIDI_Chart.DrumsE.ValidNotes, out toadd, true);
-                        MIDI_Chart.DrumsE.ChartedNotes.AddRange(toadd);
-                        MIDI_Chart.DrumsE.Toms = MIDI_Chart.DrumsX.Toms;
-                        MIDI_Chart.DrumsE.Overdrive = MIDI_Chart.DrumsX.Overdrive;
-                        MIDI_Chart.DrumsE.Solos = MIDI_Chart.DrumsX.Solos;
-                        MIDI_Chart.DrumsE.Fills = MIDI_Chart.DrumsX.Fills;
+                        drumTrack = track;
+                        drumPriority = priority;
                     }
-                    else if (trackname.Contains("EVENTS"))
+                    if (string.Equals(trackname, "EVENTS", StringComparison.OrdinalIgnoreCase))
                     {
-                        foreach (var note in MIDIFile.Events[i])
+                        foreach (var note in track)
                         {
                             switch (note.CommandCode)
                             {
                                 case MidiCommandCode.MetaEvent:
-                                    var section_event = (MetaEvent) note;
+                                    var section_event = (MetaEvent)note;
                                     if (section_event.MetaEventType != MetaEventType.Lyric &&
                                         section_event.MetaEventType != MetaEventType.TextEvent)
                                     {
@@ -113,15 +95,92 @@ namespace RokDrummer
                         }
                     }
                 }
+                if (drumTrack != null)
+                {
+                    GetDiscoFlips(drumTrack);
+                    GetToms(drumTrack);
+                    MIDI_Chart.DrumsX.Overdrive = GetSpecialMarker(drumTrack, DRUM_OD);
+                    MIDI_Chart.DrumsX.Solos = GetSpecialMarker(drumTrack, DRUM_SOLO);
+                    MIDI_Chart.DrumsX.Fills = GetSpecialMarker(drumTrack, DRUM_FILL);
+                    foreach (var chart in new[] { MIDI_Chart.DrumsX, MIDI_Chart.DrumsH, MIDI_Chart.DrumsM, MIDI_Chart.DrumsE })
+                    {
+                        chart.Toms = MIDI_Chart.DrumsX.Toms;
+                        chart.Overdrive = MIDI_Chart.DrumsX.Overdrive;
+                        chart.Solos = MIDI_Chart.DrumsX.Solos;
+                        chart.Fills = MIDI_Chart.DrumsX.Fills;
+                        CheckMIDITrack(drumTrack, chart.ValidNotes, out var notes, true, cloneHeroChart, fiveLaneDrums);
+                        chart.ChartedNotes = notes;
+                        chart.Sort();
+                    }
+                }
+                MIDI_Chart.AverageBPM = AverageBPM();
+                PracticeSessions.Sort((a, b) => a.SectionStart.CompareTo(b.SectionStart));
+                BuildHighwayBeats();
+                return true;
             }
-            catch (Exception)
+            catch (Exception ex)
             {
+                LastError = ex.Message + (ex.InnerException == null ? "" : " " + ex.InnerException.Message);
                 return false;
             }
-            MIDI_Chart.AverageBPM = AverageBPM();
-            PracticeSessions.Sort((a, b) => a.SectionStart.CompareTo(b.SectionStart));
-            MIDI_Chart.DrumsX.Sort();
-            return true;
+        }
+
+        private void BuildHighwayBeats()
+        {
+            var beats = new List<HighwayBeat>();
+            if (MIDIFile == null || TicksPerQuarter <= 0 || MIDIFile.Events.Tracks == 0)
+            {
+                HighwayBeats = beats;
+                return;
+            }
+
+            // NAudio exposes the denominator as a power of two, not its actual value.
+            var signatures = Enumerable.Range(0, MIDIFile.Events.Tracks)
+                .SelectMany(i => MIDIFile.Events[i].OfType<TimeSignatureEvent>())
+                .OrderBy(s => s.AbsoluteTime)
+                .GroupBy(s => s.AbsoluteTime)
+                .Select(group => group.Last())
+                .ToList();
+
+            long endTick = LengthLong;
+            for (int i = 0; i < MIDIFile.Events.Tracks; i++)
+            {
+                var events = MIDIFile.Events[i];
+                if (events.Count > 0)
+                    endTick = Math.Max(endTick, events[events.Count - 1].AbsoluteTime);
+            }
+
+            // Include a few beats after the final event so interpolation doesn't freeze early.
+            endTick += 4L * TicksPerQuarter;
+            int signatureIndex = 0;
+            int numerator = 4;
+            long beatTicks = TicksPerQuarter;
+            int beatInMeasure = 0;
+            long tick = 0;
+
+            while (tick <= endTick && beats.Count < 1000000)
+            {
+                while (signatureIndex < signatures.Count && signatures[signatureIndex].AbsoluteTime <= tick)
+                {
+                    var signature = signatures[signatureIndex++];
+                    numerator = Math.Max(1, signature.Numerator);
+                    int exponent = Math.Max(0, Math.Min(8, signature.Denominator));
+                    beatTicks = Math.Max(1L, (long)Math.Round(TicksPerQuarter * 4.0 / (1 << exponent)));
+                    beatInMeasure = 0;
+                }
+
+                beats.Add(new HighwayBeat(GetRealtime(tick), beatInMeasure == 0));
+                long nextTick = tick + beatTicks;
+                // A change of time signature begins a new measure at its actual tick.
+                if (signatureIndex < signatures.Count && signatures[signatureIndex].AbsoluteTime < nextTick)
+                    nextTick = signatures[signatureIndex].AbsoluteTime;
+
+                tick = nextTick;
+                beatInMeasure = (beatInMeasure + 1) % numerator;
+            }
+
+            // Publish only the finished list; parsing happens on the background worker.
+            HighwayBeats = beats;
         }
 
         private void GetDiscoFlips(IEnumerable<MidiEvent> track)
@@ -130,7 +189,7 @@ namespace RokDrummer
             {
                 if (midiEvent.ToString().Contains("d]"))
                 {
-                    MIDI_Chart.DiscoFlips.Add(new SpecialMarker {MarkerBegin = GetRealtime(midiEvent.AbsoluteTime), MarkerEnd = -1.0});
+                    MIDI_Chart.DiscoFlips.Add(new SpecialMarker { MarkerBegin = GetRealtime(midiEvent.AbsoluteTime), MarkerEnd = -1.0 });
                 }
                 else
                 {
@@ -158,8 +217,8 @@ namespace RokDrummer
                     var note = (NoteOnEvent)notes;
                     if (note.Velocity <= 0 || !ValidToms.Contains(note.NoteNumber)) continue;
                     var time = GetRealtime(note.AbsoluteTime);
-                    var length = GetRealtime(note.NoteLength);
-                    var end = Math.Round(time + length, 5);
+                    var end = GetRealtime(note.AbsoluteTime + GetSafeNoteLength(note));
+                    var length = Math.Max(0, end - time);
                     var n = new MIDINote
                     {
                         NoteStart = time,
@@ -174,16 +233,22 @@ namespace RokDrummer
                 { }
             }
         }
-        
+
+        private static int GetSafeNoteLength(NoteOnEvent note)
+        {
+            return note.OffEvent == null ? 1 : Math.Max(1, note.NoteLength);
+        }
+
         private List<SpecialMarker> GetSpecialMarker(IEnumerable<MidiEvent> track, int marker_note)
         {
-            return (from notes in track where notes.CommandCode == MidiCommandCode.NoteOn select (NoteOnEvent) notes into note where note.Velocity > 0 && note.NoteNumber == marker_note let time = GetRealtime(note.AbsoluteTime) let end = GetRealtime(note.AbsoluteTime + note.NoteLength) select new SpecialMarker {MarkerBegin = time, MarkerEnd = end}).ToList();
+            return (from notes in track where notes.CommandCode == MidiCommandCode.NoteOn select (NoteOnEvent)notes into note where note.Velocity > 0 && note.NoteNumber == marker_note let time = GetRealtime(note.AbsoluteTime) let end = GetRealtime(note.AbsoluteTime + GetSafeNoteLength(note)) select new SpecialMarker { MarkerBegin = time, MarkerEnd = end }).ToList();
         }
-        
+
         private void GetPracticeSession(string session, long start_time)
         {
             var index = session.IndexOf("[", StringComparison.Ordinal);
-            session = session.Substring(index, session.Length - index).Replace("[","").Replace("]","").Replace("{","").Replace("}","").Trim();
+            if (index < 0) return;
+            session = session.Substring(index, session.Length - index).Replace("[", "").Replace("]", "").Replace("{", "").Replace("}", "").Trim();
             if (File.Exists(Application.StartupPath + "\\bin\\sections"))
             {
                 var sr = new StreamReader(Application.StartupPath + "\\bin\\sections");
@@ -192,6 +257,7 @@ namespace RokDrummer
                     var line = sr.ReadLine();
                     line = line.Replace("(", "").Replace(")", "");
                     var i = line.IndexOf("\"", StringComparison.Ordinal);
+                    if (i < 0) continue;
                     var prc = line.Substring(0, i).Trim();
                     if (prc != session) continue;
                     session = line.Substring(i, line.Length - i).Replace("\"", "").Trim();
@@ -209,10 +275,11 @@ namespace RokDrummer
             };
             PracticeSessions.Add(practice);
         }
-        
-        private void CheckMIDITrack(IList<MidiEvent> track, ICollection<int> valid_notes, out List<MIDINote> output, bool isDrums = false)
+
+        private void CheckMIDITrack(IList<MidiEvent> track, ICollection<int> valid_notes, out List<MIDINote> output, bool isDrums = false, bool cloneHeroChart = false, bool fiveLaneDrums = false)
         {
             output = new List<MIDINote>();
+            int highestLane = valid_notes.Count > 0 ? valid_notes.Max() : -1;
             for (var z = 0; z < track.Count(); z++)
             {
                 try
@@ -225,72 +292,81 @@ namespace RokDrummer
                     if (notes.CommandCode != MidiCommandCode.NoteOn) continue;
                     var note = (NoteOnEvent)notes;
                     if (note.Velocity <= 0) continue;
-                    if (!valid_notes.Contains(note.NoteNumber)) continue;
+                    int noteNumber = note.NoteNumber;
+                    bool fifthLane = isDrums && fiveLaneDrums && highestLane >= 0 && noteNumber == highestLane + 1;
+                    if (fifthLane) noteNumber = highestLane; // Fold fifth lane onto green.
+                    // Expert double-kick notes use the same kick lane in Rok Drummer.
+                    if (noteNumber == 95 && valid_notes.Contains(96)) noteNumber = 96;
+                    if (!valid_notes.Contains(noteNumber)) continue;
                     var time = GetRealtime(note.AbsoluteTime);
-                    var length = GetRealtime(note.NoteLength);
-                    var end = Math.Round(time + length, 5);
-                    if (isDrums && MIDI_Chart.DiscoFlips.Any() && (note.NoteNumber == 97 || note.NoteNumber == 98))
+                    var end = GetRealtime(note.AbsoluteTime + GetSafeNoteLength(note));
+                    var length = Math.Max(0, end - time);
+                    if (isDrums && MIDI_Chart.DiscoFlips.Any() && (noteNumber == 97 || noteNumber == 98))
                     {
                         if (MIDI_Chart.DiscoFlips.Where(flip => flip.MarkerBegin <= time).Any(flip => flip.MarkerEnd > time || flip.MarkerEnd == -1.0))
                         {
-                            note.NoteNumber = note.NoteNumber == 97 ? 98 : 97;
+                            noteNumber = noteNumber == 97 ? 98 : 97;
                         }
                     }
-                    var isTom = MIDI_Chart.DrumsX.Toms.Where(tom => tom.NoteStart <= time).Where(tom => tom.NoteEnd >= time).Any(tom => (tom.NoteNumber - note.NoteNumber)%12==0);
+                    var isTom = cloneHeroChart ? note.Velocity == 101 : MIDI_Chart.DrumsX.Toms.Where(tom => tom.NoteStart <= time).Where(tom => tom.NoteEnd >= time).Any(tom => (tom.NoteNumber - noteNumber) % 12 == 0);
+                    // Five-lane import: use the original green pitch as a cymbal,
+                    // and the fifth pitch as a green tom; blue remains a tom.
+                    if (isDrums && fiveLaneDrums)
+                    {
+                        int lane = noteNumber - (highestLane - 4);
+                        isTom = lane == 3 || fifthLane;
+                    }
                     var hasOD = MIDI_Chart.DrumsX.Overdrive.Where(OD => OD.MarkerBegin <= time).Any(OD => OD.MarkerEnd >= end);
                     var n = new MIDINote
                     {
                         NoteStart = time,
                         NoteLength = length,
                         NoteEnd = end,
-                        NoteNumber = note.NoteNumber,
+                        NoteNumber = noteNumber,
                         isTom = isTom,
                         hasOD = hasOD
                     };
                     output.Add(n);
                 }
                 catch (Exception)
-                {}
+                { }
             }
         }
-        
+
         private double GetRealtime(long absdelta)
         {
-            //code by raynebc
-            var BPM = 120.0;   //As per the MIDI specification, until a tempo change is reached, 120BPM is assumed
-            var reldelta = absdelta;   //The number of delta ticks between the delta time being converted and the tempo change immediately at or before it
-            var time = 0.0;   //The real time position of the tempo change immediately at or before the delta time being converted
-            foreach (var tempo in TempoEvents.Where(tempo => tempo.AbsoluteTime <= absdelta))
+            var low = 0;
+            var high = TempoEvents.Count;
+            while (low < high)
             {
-                BPM = tempo.BPM;
-                time = tempo.RealTime;
-                reldelta = absdelta - tempo.AbsoluteTime;
+                int mid = low + (high - low) / 2;
+                if (TempoEvents[mid].AbsoluteTime <= absdelta) low = mid + 1;
+                else high = mid;
             }
-            time += (double)reldelta / TicksPerQuarter * (60000.0 / BPM);
-            return Math.Round(time / 1000, 5);
+            var tempo = low == 0 ? null : TempoEvents[low - 1];
+            double bpm = tempo?.BPM ?? 120.0;
+            double time = tempo?.RealTime ?? 0.0;
+            long delta = absdelta - (tempo?.AbsoluteTime ?? 0L);
+            return Math.Round((time + delta / (double)TicksPerQuarter * 60000.0 / bpm) / 1000.0, 5);
         }
-        
+
         private void BuildTempoList()
         {
-            //code provided by raynebc
-            //Build tempo list
             var currentbpm = 120.00;
             var realtime = 0.0;
-            var reldelta = 0;   //The number of delta ticks since the last tempo change
+            long previousTick = 0;
             TempoEvents = new List<TempoEvent>();
-            foreach (var ev in MIDIFile.Events[0])
+            var changes = Enumerable.Range(0, MIDIFile.Events.Tracks)
+                .SelectMany(i => MIDIFile.Events[i].OfType<NAudio.Midi.TempoEvent>())
+                .Where(t => t.MicrosecondsPerQuarterNote > 0)
+                .OrderBy(t => t.AbsoluteTime)
+                .GroupBy(t => t.AbsoluteTime)
+                .Select(group => group.First());
+            foreach (var tempo in changes)
             {
-                reldelta += ev.DeltaTime;
-                if (ev.CommandCode != MidiCommandCode.MetaEvent) continue;
-                var tempo = (MetaEvent)ev;
-                if (tempo.MetaEventType != MetaEventType.SetTempo) continue;
-                var relativetime = (double)reldelta / TicksPerQuarter * (60000.0 / currentbpm);
-                var index1 = tempo.ToString().IndexOf("SetTempo", StringComparison.Ordinal) + 9;
-                var index2 = tempo.ToString().IndexOf("bpm", StringComparison.Ordinal);
-                var bpm = tempo.ToString().Substring(index1, index2 - index1);
-                currentbpm = Convert.ToDouble(bpm);   //As per the MIDI specification, until a tempo change is reached, 120BPM is assumed
-                realtime += relativetime;   //Add that to the ongoing current real time of the MIDI
-                reldelta = 0;
+                realtime += (tempo.AbsoluteTime - previousTick) / (double)TicksPerQuarter * 60000.0 / currentbpm;
+                previousTick = tempo.AbsoluteTime;
+                currentbpm = 60000000.0 / tempo.MicrosecondsPerQuarterNote;
                 var tempo_event = new TempoEvent
                 {
                     AbsoluteTime = tempo.AbsoluteTime,
@@ -300,7 +376,7 @@ namespace RokDrummer
                 TempoEvents.Add(tempo_event);
             }
         }
-              
+
         private double AverageBPM()
         {
             var total_bpm = 0.0;
@@ -310,8 +386,7 @@ namespace RokDrummer
             var LengthSeconds = GetRealtime(LengthLong);
             if (LengthSeconds <= 0.0)
             {
-                var count = TempoEvents.Sum(tempo => tempo.BPM);
-                return Math.Round(count / TempoEvents.Count, 2);
+                return TempoEvents.Count == 0 ? 120.0 : Math.Round(TempoEvents.Average(tempo => tempo.BPM), 2);
             }
             foreach (var tempo in TempoEvents)
             {
@@ -336,18 +411,30 @@ namespace RokDrummer
         }
     }
 
+    internal sealed class HighwayBeat
+    {
+        public double TimeSeconds { get; }
+        public bool IsMeasure { get; }
+
+        public HighwayBeat(double timeSeconds, bool isMeasure)
+        {
+            TimeSeconds = timeSeconds;
+            IsMeasure = isMeasure;
+        }
+    }
+
     public class MIDITrack
     {
         public string Name { get; set; }
         public List<int> ValidNotes { get; set; }
         public List<MIDINote> ChartedNotes { get; set; }
         public List<MIDINote> Toms { get; set; }
-        public List<SpecialMarker> Solos { get; set; } 
-        public List<SpecialMarker> Overdrive { get; set; } 
-        public List<SpecialMarker> Fills { get; set; } 
+        public List<SpecialMarker> Solos { get; set; }
+        public List<SpecialMarker> Overdrive { get; set; }
+        public List<SpecialMarker> Fills { get; set; }
         public void Sort()
         {
-            ChartedNotes.Sort((a,b) => a.NoteStart.CompareTo(b.NoteStart));
+            ChartedNotes.Sort((a, b) => a.NoteStart.CompareTo(b.NoteStart));
             Solos.Sort((a, b) => a.MarkerBegin.CompareTo(b.MarkerBegin));
             Overdrive.Sort((a, b) => a.MarkerBegin.CompareTo(b.MarkerBegin));
             Fills.Sort((a, b) => a.MarkerBegin.CompareTo(b.MarkerBegin));
@@ -370,7 +457,7 @@ namespace RokDrummer
         public MIDITrack DrumsM { get; set; }
         public MIDITrack DrumsE { get; set; }
         public double AverageBPM { get; set; }
-        public List<SpecialMarker> DiscoFlips; 
+        public List<SpecialMarker> DiscoFlips;
         public void Initialize()
         {
             DrumsX = new MIDITrack { Name = "Expert", ValidNotes = new List<int> { 100, 99, 98, 97, 96 } };
@@ -385,7 +472,7 @@ namespace RokDrummer
             AverageBPM = 0.0;
         }
     }
-    
+
     public class MIDINote
     {
         public int NoteNumber { get; set; }
@@ -405,7 +492,7 @@ namespace RokDrummer
         public double RealTime { get; set; }
         public double BPM { get; set; }
     }
-    
+
     public class PracticeSection
     {
         public double SectionStart { get; set; }
@@ -418,3 +505,7 @@ namespace RokDrummer
         public double MarkerEnd { get; set; }
     }
 }
+
+
+
+

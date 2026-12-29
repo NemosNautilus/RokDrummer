@@ -1,4 +1,4 @@
-﻿namespace RokDrummer
+namespace RokDrummer
 {
     partial class frmMain
     {
@@ -73,6 +73,8 @@
             this.pS3EKit = new System.Windows.Forms.ToolStripMenuItem();
             this.pS3GH5Kit = new System.Windows.Forms.ToolStripMenuItem();
             this.pS4RB4 = new System.Windows.Forms.ToolStripMenuItem();
+            this.toolStripMenuItem9 = new System.Windows.Forms.ToolStripSeparator();
+            this.pcStageTour = new System.Windows.Forms.ToolStripMenuItem();
             this.toolStripMenuItem1 = new System.Windows.Forms.ToolStripSeparator();
             this.turnOff = new System.Windows.Forms.ToolStripMenuItem();
             this.turnOffAll = new System.Windows.Forms.ToolStripMenuItem();
@@ -112,12 +114,11 @@
             this.lblTempo = new System.Windows.Forms.Label();
             this.cboCharts = new System.Windows.Forms.ComboBox();
             this.lblDebug = new System.Windows.Forms.Label();
-            this.panelHitBox = new System.Windows.Forms.Panel();
             this.panelControls = new System.Windows.Forms.Panel();
+            this.btnPlay = new System.Windows.Forms.Button();
             this.picWorking = new System.Windows.Forms.PictureBox();
             this.lblTime = new System.Windows.Forms.Label();
             this.lblSection = new System.Windows.Forms.Label();
-            this.btnPlay = new System.Windows.Forms.Button();
             this.lblStatus = new System.Windows.Forms.Label();
             this.updater = new System.ComponentModel.BackgroundWorker();
             this.songPreparer = new System.ComponentModel.BackgroundWorker();
@@ -126,15 +127,13 @@
             this.panelMetronome = new System.Windows.Forms.Panel();
             this.Metronome = new System.Windows.Forms.Timer(this.components);
             this.picTrack = new System.Windows.Forms.PictureBox();
-            this.contextMenuStrip1 = new System.Windows.Forms.ContextMenuStrip(this.components);
-            this.styleVerticalScroll = new System.Windows.Forms.ToolStripMenuItem();
-            this.styleRockBand = new System.Windows.Forms.ToolStripMenuItem();
             this.radioProDrums = new System.Windows.Forms.RadioButton();
             this.radioDrums = new System.Windows.Forms.RadioButton();
             this.panelCharts = new System.Windows.Forms.Panel();
             this.label1 = new System.Windows.Forms.Label();
             this.panelKits = new System.Windows.Forms.Panel();
             this.label2 = new System.Windows.Forms.Label();
+            this.layoutStageTour = new System.Windows.Forms.ToolStripMenuItem();
             this.menuStrip.SuspendLayout();
             ((System.ComponentModel.ISupportInitialize)(this.picHiHat)).BeginInit();
             ((System.ComponentModel.ISupportInitialize)(this.picRide)).BeginInit();
@@ -153,7 +152,6 @@
             ((System.ComponentModel.ISupportInitialize)(this.picWorking)).BeginInit();
             this.panelMetronome.SuspendLayout();
             ((System.ComponentModel.ISupportInitialize)(this.picTrack)).BeginInit();
-            this.contextMenuStrip1.SuspendLayout();
             this.panelCharts.SuspendLayout();
             this.panelKits.SuspendLayout();
             this.SuspendLayout();
@@ -172,7 +170,6 @@
             this.cboKits.TabIndex = 0;
             this.cboKits.TabStop = false;
             this.cboKits.Text = "Select a drum kit...";
-            this.toolTip1.SetToolTip(this.cboKits, "Select a drum kit");
             this.cboKits.SelectedIndexChanged += new System.EventHandler(this.cboKits_SelectedIndexChanged);
             this.cboKits.DragDrop += new System.Windows.Forms.DragEventHandler(this.HandleDragDrop);
             this.cboKits.DragEnter += new System.Windows.Forms.DragEventHandler(this.HandleDragEnter);
@@ -195,7 +192,6 @@
             this.lblConnect.TabIndex = 13;
             this.lblConnect.Text = "Controller: Disconnnected";
             this.lblConnect.TextAlign = System.Drawing.ContentAlignment.MiddleLeft;
-            this.toolTip1.SetToolTip(this.lblConnect, "Controller status");
             this.lblConnect.DragDrop += new System.Windows.Forms.DragEventHandler(this.HandleDragDrop);
             this.lblConnect.DragEnter += new System.Windows.Forms.DragEventHandler(this.HandleDragEnter);
             // 
@@ -215,7 +211,7 @@
             this.helpToolStripMenuItem});
             this.menuStrip.Location = new System.Drawing.Point(0, 0);
             this.menuStrip.Name = "menuStrip";
-            this.menuStrip.Size = new System.Drawing.Size(1344, 24);
+            this.menuStrip.Size = new System.Drawing.Size(1484, 24);
             this.menuStrip.TabIndex = 14;
             this.menuStrip.Text = "menuStrip2";
             // 
@@ -367,10 +363,11 @@
             // 
             this.layoutToolStripMenuItem.BackColor = System.Drawing.Color.Black;
             this.layoutToolStripMenuItem.DropDownItems.AddRange(new System.Windows.Forms.ToolStripItem[] {
-            this.layoutGH5,
+            this.layoutStageTour,
             this.layoutIon,
             this.layoutRB1,
             this.layoutRB2,
+            this.layoutGH5,
             this.layoutTron,
             this.layoutCustom,
             this.toolStripMenuItem6,
@@ -386,7 +383,7 @@
             this.layoutGH5.BackColor = System.Drawing.Color.Black;
             this.layoutGH5.ForeColor = System.Drawing.Color.White;
             this.layoutGH5.Name = "layoutGH5";
-            this.layoutGH5.Size = new System.Drawing.Size(166, 22);
+            this.layoutGH5.Size = new System.Drawing.Size(180, 22);
             this.layoutGH5.Text = "Guitar Hero 5";
             this.layoutGH5.Click += new System.EventHandler(this.layoutGH5_Click);
             // 
@@ -395,7 +392,7 @@
             this.layoutIon.BackColor = System.Drawing.Color.Black;
             this.layoutIon.ForeColor = System.Drawing.Color.White;
             this.layoutIon.Name = "layoutIon";
-            this.layoutIon.Size = new System.Drawing.Size(166, 22);
+            this.layoutIon.Size = new System.Drawing.Size(180, 22);
             this.layoutIon.Text = "Ion Drum Rocker";
             this.layoutIon.Click += new System.EventHandler(this.layoutIon_Click);
             // 
@@ -404,7 +401,7 @@
             this.layoutRB1.BackColor = System.Drawing.Color.Black;
             this.layoutRB1.ForeColor = System.Drawing.Color.White;
             this.layoutRB1.Name = "layoutRB1";
-            this.layoutRB1.Size = new System.Drawing.Size(166, 22);
+            this.layoutRB1.Size = new System.Drawing.Size(180, 22);
             this.layoutRB1.Text = "Rock Band 1";
             this.layoutRB1.Click += new System.EventHandler(this.layoutRB1_Click);
             // 
@@ -415,7 +412,7 @@
             this.layoutRB2.CheckState = System.Windows.Forms.CheckState.Checked;
             this.layoutRB2.ForeColor = System.Drawing.Color.White;
             this.layoutRB2.Name = "layoutRB2";
-            this.layoutRB2.Size = new System.Drawing.Size(166, 22);
+            this.layoutRB2.Size = new System.Drawing.Size(180, 22);
             this.layoutRB2.Text = "Rock Band 2+";
             this.layoutRB2.Click += new System.EventHandler(this.layoutRB2_Click);
             // 
@@ -424,7 +421,7 @@
             this.layoutTron.BackColor = System.Drawing.Color.Black;
             this.layoutTron.ForeColor = System.Drawing.Color.White;
             this.layoutTron.Name = "layoutTron";
-            this.layoutTron.Size = new System.Drawing.Size(166, 22);
+            this.layoutTron.Size = new System.Drawing.Size(180, 22);
             this.layoutTron.Text = "Tron";
             this.layoutTron.Click += new System.EventHandler(this.layoutTron_Click);
             // 
@@ -434,14 +431,14 @@
             this.layoutCustom.Enabled = false;
             this.layoutCustom.ForeColor = System.Drawing.Color.White;
             this.layoutCustom.Name = "layoutCustom";
-            this.layoutCustom.Size = new System.Drawing.Size(166, 22);
+            this.layoutCustom.Size = new System.Drawing.Size(180, 22);
             this.layoutCustom.Text = "Custom";
             this.layoutCustom.Click += new System.EventHandler(this.layoutCustom_Click);
             // 
             // toolStripMenuItem6
             // 
             this.toolStripMenuItem6.Name = "toolStripMenuItem6";
-            this.toolStripMenuItem6.Size = new System.Drawing.Size(163, 6);
+            this.toolStripMenuItem6.Size = new System.Drawing.Size(177, 6);
             // 
             // customizeLayout
             // 
@@ -449,7 +446,7 @@
             this.customizeLayout.CheckOnClick = true;
             this.customizeLayout.ForeColor = System.Drawing.Color.White;
             this.customizeLayout.Name = "customizeLayout";
-            this.customizeLayout.Size = new System.Drawing.Size(166, 22);
+            this.customizeLayout.Size = new System.Drawing.Size(180, 22);
             this.customizeLayout.Text = "Customize layout";
             this.customizeLayout.Click += new System.EventHandler(this.customizeLayout_Click);
             // 
@@ -458,7 +455,7 @@
             this.resetLayoutToolStripMenuItem.BackColor = System.Drawing.Color.Black;
             this.resetLayoutToolStripMenuItem.ForeColor = System.Drawing.Color.White;
             this.resetLayoutToolStripMenuItem.Name = "resetLayoutToolStripMenuItem";
-            this.resetLayoutToolStripMenuItem.Size = new System.Drawing.Size(166, 22);
+            this.resetLayoutToolStripMenuItem.Size = new System.Drawing.Size(180, 22);
             this.resetLayoutToolStripMenuItem.Text = "Reset layout";
             this.resetLayoutToolStripMenuItem.Click += new System.EventHandler(this.resetLayout_Click);
             // 
@@ -485,7 +482,7 @@
             this.player4});
             this.selectPlayer.ForeColor = System.Drawing.Color.White;
             this.selectPlayer.Name = "selectPlayer";
-            this.selectPlayer.Size = new System.Drawing.Size(172, 22);
+            this.selectPlayer.Size = new System.Drawing.Size(180, 22);
             this.selectPlayer.Text = "Controller number";
             // 
             // player1
@@ -540,10 +537,12 @@
             this.toolStripMenuItem8,
             this.pS3EKit,
             this.pS3GH5Kit,
-            this.pS4RB4});
+            this.pS4RB4,
+            this.toolStripMenuItem9,
+            this.pcStageTour});
             this.selectDrumKit.ForeColor = System.Drawing.Color.White;
             this.selectDrumKit.Name = "selectDrumKit";
-            this.selectDrumKit.Size = new System.Drawing.Size(172, 22);
+            this.selectDrumKit.Size = new System.Drawing.Size(180, 22);
             this.selectDrumKit.Text = "Drum kit type";
             // 
             // rockBand1
@@ -611,11 +610,25 @@
             this.pS4RB4.Visible = false;
             this.pS4RB4.Click += new System.EventHandler(this.rockBand1_Click);
             // 
+            // toolStripMenuItem9
+            // 
+            this.toolStripMenuItem9.Name = "toolStripMenuItem9";
+            this.toolStripMenuItem9.Size = new System.Drawing.Size(248, 6);
+            // 
+            // pcStageTour
+            // 
+            this.pcStageTour.BackColor = System.Drawing.Color.Black;
+            this.pcStageTour.ForeColor = System.Drawing.Color.White;
+            this.pcStageTour.Name = "pcStageTour";
+            this.pcStageTour.Size = new System.Drawing.Size(251, 22);
+            this.pcStageTour.Text = "PC - Stage Tour";
+            this.pcStageTour.Click += new System.EventHandler(this.rockBand1_Click);
+            // 
             // toolStripMenuItem1
             // 
             this.toolStripMenuItem1.BackColor = System.Drawing.SystemColors.GradientInactiveCaption;
             this.toolStripMenuItem1.Name = "toolStripMenuItem1";
-            this.toolStripMenuItem1.Size = new System.Drawing.Size(169, 6);
+            this.toolStripMenuItem1.Size = new System.Drawing.Size(177, 6);
             // 
             // turnOff
             // 
@@ -623,7 +636,7 @@
             this.turnOff.Enabled = false;
             this.turnOff.ForeColor = System.Drawing.Color.White;
             this.turnOff.Name = "turnOff";
-            this.turnOff.Size = new System.Drawing.Size(172, 22);
+            this.turnOff.Size = new System.Drawing.Size(180, 22);
             this.turnOff.Text = "Turn off active";
             this.turnOff.Click += new System.EventHandler(this.turnOff_Click);
             // 
@@ -633,7 +646,7 @@
             this.turnOffAll.Enabled = false;
             this.turnOffAll.ForeColor = System.Drawing.Color.White;
             this.turnOffAll.Name = "turnOffAll";
-            this.turnOffAll.Size = new System.Drawing.Size(172, 22);
+            this.turnOffAll.Size = new System.Drawing.Size(180, 22);
             this.turnOffAll.Text = "Turn off all";
             this.turnOffAll.Click += new System.EventHandler(this.turnOffAll_Click);
             // 
@@ -798,7 +811,6 @@
             this.lblDrumVolume.TabIndex = 15;
             this.lblDrumVolume.Text = "Drum Volume: 100";
             this.lblDrumVolume.TextAlign = System.Drawing.ContentAlignment.MiddleLeft;
-            this.toolTip1.SetToolTip(this.lblDrumVolume, "Volume level of samples");
             this.lblDrumVolume.DragDrop += new System.Windows.Forms.DragEventHandler(this.HandleDragDrop);
             this.lblDrumVolume.DragEnter += new System.Windows.Forms.DragEventHandler(this.HandleDragEnter);
             this.lblDrumVolume.MouseClick += new System.Windows.Forms.MouseEventHandler(this.lblDrumVolume_MouseClick);
@@ -814,7 +826,6 @@
             this.picHiHat.TabIndex = 16;
             this.picHiHat.TabStop = false;
             this.picHiHat.Tag = "5";
-            this.toolTip1.SetToolTip(this.picHiHat, "Click to play");
             this.picHiHat.DragDrop += new System.Windows.Forms.DragEventHandler(this.HandleDragDrop);
             this.picHiHat.DragEnter += new System.Windows.Forms.DragEventHandler(this.HandleDragEnter);
             this.picHiHat.MouseDown += new System.Windows.Forms.MouseEventHandler(this.picHitYC_MouseDown);
@@ -832,7 +843,6 @@
             this.picRide.TabIndex = 17;
             this.picRide.TabStop = false;
             this.picRide.Tag = "7";
-            this.toolTip1.SetToolTip(this.picRide, "Click to play");
             this.picRide.DragDrop += new System.Windows.Forms.DragEventHandler(this.HandleDragDrop);
             this.picRide.DragEnter += new System.Windows.Forms.DragEventHandler(this.HandleDragEnter);
             this.picRide.MouseDown += new System.Windows.Forms.MouseEventHandler(this.picHitBC_MouseDown);
@@ -850,7 +860,6 @@
             this.picCrash.TabIndex = 18;
             this.picCrash.TabStop = false;
             this.picCrash.Tag = "8";
-            this.toolTip1.SetToolTip(this.picCrash, "Click to play");
             this.picCrash.DragDrop += new System.Windows.Forms.DragEventHandler(this.HandleDragDrop);
             this.picCrash.DragEnter += new System.Windows.Forms.DragEventHandler(this.HandleDragEnter);
             this.picCrash.MouseDown += new System.Windows.Forms.MouseEventHandler(this.picHitGC_MouseDown);
@@ -868,7 +877,6 @@
             this.picSnare.TabIndex = 19;
             this.picSnare.TabStop = false;
             this.picSnare.Tag = "0";
-            this.toolTip1.SetToolTip(this.picSnare, "Click to play");
             this.picSnare.DragDrop += new System.Windows.Forms.DragEventHandler(this.HandleDragDrop);
             this.picSnare.DragEnter += new System.Windows.Forms.DragEventHandler(this.HandleDragEnter);
             this.picSnare.MouseDown += new System.Windows.Forms.MouseEventHandler(this.picHitSnare_MouseDown);
@@ -886,7 +894,6 @@
             this.picTomG.TabIndex = 20;
             this.picTomG.TabStop = false;
             this.picTomG.Tag = "4";
-            this.toolTip1.SetToolTip(this.picTomG, "Click to play");
             this.picTomG.DragDrop += new System.Windows.Forms.DragEventHandler(this.HandleDragDrop);
             this.picTomG.DragEnter += new System.Windows.Forms.DragEventHandler(this.HandleDragEnter);
             this.picTomG.MouseDown += new System.Windows.Forms.MouseEventHandler(this.picHitGT_MouseDown);
@@ -904,7 +911,6 @@
             this.picTomY.TabIndex = 21;
             this.picTomY.TabStop = false;
             this.picTomY.Tag = "2";
-            this.toolTip1.SetToolTip(this.picTomY, "Click to play");
             this.picTomY.DragDrop += new System.Windows.Forms.DragEventHandler(this.HandleDragDrop);
             this.picTomY.DragEnter += new System.Windows.Forms.DragEventHandler(this.HandleDragEnter);
             this.picTomY.MouseDown += new System.Windows.Forms.MouseEventHandler(this.picHitYT_MouseDown);
@@ -922,7 +928,6 @@
             this.picTomB.TabIndex = 22;
             this.picTomB.TabStop = false;
             this.picTomB.Tag = "3";
-            this.toolTip1.SetToolTip(this.picTomB, "Click to play");
             this.picTomB.DragDrop += new System.Windows.Forms.DragEventHandler(this.HandleDragDrop);
             this.picTomB.DragEnter += new System.Windows.Forms.DragEventHandler(this.HandleDragEnter);
             this.picTomB.MouseDown += new System.Windows.Forms.MouseEventHandler(this.picHitBT_MouseDown);
@@ -940,7 +945,6 @@
             this.picLPedal.TabIndex = 23;
             this.picLPedal.TabStop = false;
             this.picLPedal.Tag = "10";
-            this.toolTip1.SetToolTip(this.picLPedal, "Click to play");
             this.picLPedal.DragDrop += new System.Windows.Forms.DragEventHandler(this.HandleDragDrop);
             this.picLPedal.DragEnter += new System.Windows.Forms.DragEventHandler(this.HandleDragEnter);
             this.picLPedal.MouseDown += new System.Windows.Forms.MouseEventHandler(this.picHitLPedal_MouseDown);
@@ -958,7 +962,6 @@
             this.picRPedal.TabIndex = 24;
             this.picRPedal.TabStop = false;
             this.picRPedal.Tag = "9";
-            this.toolTip1.SetToolTip(this.picRPedal, "Click to play");
             this.picRPedal.DragDrop += new System.Windows.Forms.DragEventHandler(this.HandleDragDrop);
             this.picRPedal.DragEnter += new System.Windows.Forms.DragEventHandler(this.HandleDragEnter);
             this.picRPedal.MouseDown += new System.Windows.Forms.MouseEventHandler(this.picHitRPedal_MouseDown);
@@ -989,11 +992,12 @@
             // btnStop
             // 
             this.btnStop.AllowDrop = true;
+            this.btnStop.Anchor = ((System.Windows.Forms.AnchorStyles)((System.Windows.Forms.AnchorStyles.Top | System.Windows.Forms.AnchorStyles.Right)));
             this.btnStop.BackColor = System.Drawing.Color.FromArgb(((int)(((byte)(127)))), ((int)(((byte)(255)))), ((int)(((byte)(255)))), ((int)(((byte)(255)))));
             this.btnStop.Cursor = System.Windows.Forms.Cursors.Hand;
             this.btnStop.Enabled = false;
             this.btnStop.FlatStyle = System.Windows.Forms.FlatStyle.Flat;
-            this.btnStop.Location = new System.Drawing.Point(353, 47);
+            this.btnStop.Location = new System.Drawing.Point(497, 47);
             this.btnStop.Name = "btnStop";
             this.btnStop.Size = new System.Drawing.Size(50, 23);
             this.btnStop.TabIndex = 3;
@@ -1131,76 +1135,27 @@
             this.lblDebug.Visible = false;
             this.lblDebug.MouseClick += new System.Windows.Forms.MouseEventHandler(this.lblDebug_MouseClick);
             // 
-            // panelHitBox
-            // 
-            this.panelHitBox.BackColor = System.Drawing.Color.FromArgb(((int)(((byte)(100)))), ((int)(((byte)(0)))), ((int)(((byte)(255)))), ((int)(((byte)(0)))));
-            this.panelHitBox.Location = new System.Drawing.Point(928, 749);
-            this.panelHitBox.Name = "panelHitBox";
-            this.panelHitBox.Size = new System.Drawing.Size(416, 30);
-            this.panelHitBox.TabIndex = 0;
-            this.panelHitBox.Visible = false;
-            this.panelHitBox.MouseClick += new System.Windows.Forms.MouseEventHandler(this.frmMain_MouseClick);
-            // 
             // panelControls
             // 
             this.panelControls.AllowDrop = true;
-            this.panelControls.BackgroundImageLayout = System.Windows.Forms.ImageLayout.None;
+            this.panelControls.Anchor = ((System.Windows.Forms.AnchorStyles)(((System.Windows.Forms.AnchorStyles.Top | System.Windows.Forms.AnchorStyles.Left) 
+            | System.Windows.Forms.AnchorStyles.Right)));
+            this.panelControls.BackgroundImageLayout = System.Windows.Forms.ImageLayout.Stretch;
             this.panelControls.BorderStyle = System.Windows.Forms.BorderStyle.FixedSingle;
+            this.panelControls.Controls.Add(this.btnStop);
+            this.panelControls.Controls.Add(this.btnLoad);
+            this.panelControls.Controls.Add(this.btnPlay);
             this.panelControls.Controls.Add(this.picWorking);
             this.panelControls.Controls.Add(this.lblTime);
             this.panelControls.Controls.Add(this.lblSection);
-            this.panelControls.Controls.Add(this.btnStop);
-            this.panelControls.Controls.Add(this.btnPlay);
-            this.panelControls.Controls.Add(this.btnLoad);
             this.panelControls.Controls.Add(this.lblStatus);
             this.panelControls.Location = new System.Drawing.Point(928, 1);
             this.panelControls.Name = "panelControls";
-            this.panelControls.Size = new System.Drawing.Size(416, 118);
+            this.panelControls.Size = new System.Drawing.Size(559, 118);
             this.panelControls.TabIndex = 27;
             this.panelControls.DragDrop += new System.Windows.Forms.DragEventHandler(this.HandleDragDrop);
             this.panelControls.DragEnter += new System.Windows.Forms.DragEventHandler(this.HandleDragEnter);
             this.panelControls.MouseClick += new System.Windows.Forms.MouseEventHandler(this.frmMain_MouseClick);
-            // 
-            // picWorking
-            // 
-            this.picWorking.Anchor = ((System.Windows.Forms.AnchorStyles)((System.Windows.Forms.AnchorStyles.Top | System.Windows.Forms.AnchorStyles.Right)));
-            this.picWorking.Image = global::RokDrummer.Properties.Resources.working;
-            this.picWorking.Location = new System.Drawing.Point(283, 2);
-            this.picWorking.Name = "picWorking";
-            this.picWorking.Size = new System.Drawing.Size(128, 15);
-            this.picWorking.SizeMode = System.Windows.Forms.PictureBoxSizeMode.AutoSize;
-            this.picWorking.TabIndex = 60;
-            this.picWorking.TabStop = false;
-            this.picWorking.Visible = false;
-            // 
-            // lblTime
-            // 
-            this.lblTime.AllowDrop = true;
-            this.lblTime.BackColor = System.Drawing.Color.Transparent;
-            this.lblTime.Font = new System.Drawing.Font("Microsoft Sans Serif", 8.25F, System.Drawing.FontStyle.Bold, System.Drawing.GraphicsUnit.Point, ((byte)(0)));
-            this.lblTime.ForeColor = System.Drawing.Color.Black;
-            this.lblTime.Location = new System.Drawing.Point(127, 47);
-            this.lblTime.Name = "lblTime";
-            this.lblTime.Size = new System.Drawing.Size(220, 23);
-            this.lblTime.TabIndex = 6;
-            this.lblTime.TextAlign = System.Drawing.ContentAlignment.MiddleCenter;
-            this.lblTime.DragDrop += new System.Windows.Forms.DragEventHandler(this.HandleDragDrop);
-            this.lblTime.DragEnter += new System.Windows.Forms.DragEventHandler(this.HandleDragEnter);
-            this.lblTime.MouseClick += new System.Windows.Forms.MouseEventHandler(this.frmMain_MouseClick);
-            // 
-            // lblSection
-            // 
-            this.lblSection.AllowDrop = true;
-            this.lblSection.BackColor = System.Drawing.Color.Transparent;
-            this.lblSection.ForeColor = System.Drawing.Color.White;
-            this.lblSection.Location = new System.Drawing.Point(0, 85);
-            this.lblSection.Name = "lblSection";
-            this.lblSection.Size = new System.Drawing.Size(416, 23);
-            this.lblSection.TabIndex = 5;
-            this.lblSection.TextAlign = System.Drawing.ContentAlignment.BottomCenter;
-            this.lblSection.DragDrop += new System.Windows.Forms.DragEventHandler(this.HandleDragDrop);
-            this.lblSection.DragEnter += new System.Windows.Forms.DragEventHandler(this.HandleDragEnter);
-            this.lblSection.MouseClick += new System.Windows.Forms.MouseEventHandler(this.frmMain_MouseClick);
             // 
             // btnPlay
             // 
@@ -1220,16 +1175,63 @@
             this.btnPlay.DragDrop += new System.Windows.Forms.DragEventHandler(this.HandleDragDrop);
             this.btnPlay.DragEnter += new System.Windows.Forms.DragEventHandler(this.HandleDragEnter);
             // 
+            // picWorking
+            // 
+            this.picWorking.Anchor = ((System.Windows.Forms.AnchorStyles)((System.Windows.Forms.AnchorStyles.Top | System.Windows.Forms.AnchorStyles.Right)));
+            this.picWorking.Image = global::RokDrummer.Properties.Resources.working;
+            this.picWorking.Location = new System.Drawing.Point(426, 2);
+            this.picWorking.Name = "picWorking";
+            this.picWorking.Size = new System.Drawing.Size(128, 15);
+            this.picWorking.SizeMode = System.Windows.Forms.PictureBoxSizeMode.AutoSize;
+            this.picWorking.TabIndex = 60;
+            this.picWorking.TabStop = false;
+            this.picWorking.Visible = false;
+            // 
+            // lblTime
+            // 
+            this.lblTime.AllowDrop = true;
+            this.lblTime.Anchor = ((System.Windows.Forms.AnchorStyles)(((System.Windows.Forms.AnchorStyles.Top | System.Windows.Forms.AnchorStyles.Left) 
+            | System.Windows.Forms.AnchorStyles.Right)));
+            this.lblTime.BackColor = System.Drawing.Color.Transparent;
+            this.lblTime.Font = new System.Drawing.Font("Microsoft Sans Serif", 8.25F, System.Drawing.FontStyle.Bold, System.Drawing.GraphicsUnit.Point, ((byte)(0)));
+            this.lblTime.ForeColor = System.Drawing.Color.Black;
+            this.lblTime.Location = new System.Drawing.Point(-1, 47);
+            this.lblTime.Name = "lblTime";
+            this.lblTime.Size = new System.Drawing.Size(556, 23);
+            this.lblTime.TabIndex = 6;
+            this.lblTime.TextAlign = System.Drawing.ContentAlignment.MiddleCenter;
+            this.lblTime.DragDrop += new System.Windows.Forms.DragEventHandler(this.HandleDragDrop);
+            this.lblTime.DragEnter += new System.Windows.Forms.DragEventHandler(this.HandleDragEnter);
+            this.lblTime.MouseClick += new System.Windows.Forms.MouseEventHandler(this.frmMain_MouseClick);
+            // 
+            // lblSection
+            // 
+            this.lblSection.AllowDrop = true;
+            this.lblSection.Anchor = ((System.Windows.Forms.AnchorStyles)(((System.Windows.Forms.AnchorStyles.Top | System.Windows.Forms.AnchorStyles.Left) 
+            | System.Windows.Forms.AnchorStyles.Right)));
+            this.lblSection.BackColor = System.Drawing.Color.Transparent;
+            this.lblSection.ForeColor = System.Drawing.Color.White;
+            this.lblSection.Location = new System.Drawing.Point(0, 85);
+            this.lblSection.Name = "lblSection";
+            this.lblSection.Size = new System.Drawing.Size(554, 23);
+            this.lblSection.TabIndex = 5;
+            this.lblSection.TextAlign = System.Drawing.ContentAlignment.BottomCenter;
+            this.lblSection.DragDrop += new System.Windows.Forms.DragEventHandler(this.HandleDragDrop);
+            this.lblSection.DragEnter += new System.Windows.Forms.DragEventHandler(this.HandleDragEnter);
+            this.lblSection.MouseClick += new System.Windows.Forms.MouseEventHandler(this.frmMain_MouseClick);
+            // 
             // lblStatus
             // 
             this.lblStatus.AllowDrop = true;
+            this.lblStatus.Anchor = ((System.Windows.Forms.AnchorStyles)(((System.Windows.Forms.AnchorStyles.Top | System.Windows.Forms.AnchorStyles.Left) 
+            | System.Windows.Forms.AnchorStyles.Right)));
             this.lblStatus.AutoEllipsis = true;
             this.lblStatus.BackColor = System.Drawing.Color.FromArgb(((int)(((byte)(127)))), ((int)(((byte)(255)))), ((int)(((byte)(255)))), ((int)(((byte)(255)))));
             this.lblStatus.Font = new System.Drawing.Font("Microsoft Sans Serif", 12F, System.Drawing.FontStyle.Regular, System.Drawing.GraphicsUnit.Point, ((byte)(0)));
             this.lblStatus.ForeColor = System.Drawing.Color.Black;
             this.lblStatus.Location = new System.Drawing.Point(6, 22);
             this.lblStatus.Name = "lblStatus";
-            this.lblStatus.Size = new System.Drawing.Size(402, 20);
+            this.lblStatus.Size = new System.Drawing.Size(548, 20);
             this.lblStatus.TabIndex = 0;
             this.lblStatus.Text = "No song loaded...click button to load or drag/drop here...";
             this.lblStatus.TextAlign = System.Drawing.ContentAlignment.MiddleLeft;
@@ -1295,46 +1297,17 @@
             // 
             // picTrack
             // 
+            this.picTrack.Anchor = ((System.Windows.Forms.AnchorStyles)(((System.Windows.Forms.AnchorStyles.Top | System.Windows.Forms.AnchorStyles.Left) 
+            | System.Windows.Forms.AnchorStyles.Right)));
             this.picTrack.BackColor = System.Drawing.Color.Black;
             this.picTrack.BorderStyle = System.Windows.Forms.BorderStyle.FixedSingle;
-            this.picTrack.ContextMenuStrip = this.contextMenuStrip1;
             this.picTrack.Location = new System.Drawing.Point(928, 119);
             this.picTrack.Name = "picTrack";
-            this.picTrack.Size = new System.Drawing.Size(416, 691);
+            this.picTrack.Size = new System.Drawing.Size(555, 691);
             this.picTrack.TabIndex = 36;
             this.picTrack.TabStop = false;
             this.picTrack.Paint += new System.Windows.Forms.PaintEventHandler(this.picTrack_Paint);
             this.picTrack.MouseClick += new System.Windows.Forms.MouseEventHandler(this.picTrack_MouseClick);
-            // 
-            // contextMenuStrip1
-            // 
-            this.contextMenuStrip1.Items.AddRange(new System.Windows.Forms.ToolStripItem[] {
-            this.styleVerticalScroll,
-            this.styleRockBand});
-            this.contextMenuStrip1.Name = "contextMenuStrip1";
-            this.contextMenuStrip1.Size = new System.Drawing.Size(176, 48);
-            // 
-            // styleVerticalScroll
-            // 
-            this.styleVerticalScroll.BackColor = System.Drawing.Color.Black;
-            this.styleVerticalScroll.CheckOnClick = true;
-            this.styleVerticalScroll.ForeColor = System.Drawing.Color.White;
-            this.styleVerticalScroll.Name = "styleVerticalScroll";
-            this.styleVerticalScroll.Size = new System.Drawing.Size(175, 22);
-            this.styleVerticalScroll.Text = "Style: Vertical Scroll";
-            this.styleVerticalScroll.Click += new System.EventHandler(this.styleVerticalScroll_Click);
-            // 
-            // styleRockBand
-            // 
-            this.styleRockBand.BackColor = System.Drawing.Color.Black;
-            this.styleRockBand.Checked = true;
-            this.styleRockBand.CheckOnClick = true;
-            this.styleRockBand.CheckState = System.Windows.Forms.CheckState.Checked;
-            this.styleRockBand.ForeColor = System.Drawing.Color.White;
-            this.styleRockBand.Name = "styleRockBand";
-            this.styleRockBand.Size = new System.Drawing.Size(175, 22);
-            this.styleRockBand.Text = "Style: Rock Band";
-            this.styleRockBand.Click += new System.EventHandler(this.styleRockBand_Click);
             // 
             // radioProDrums
             // 
@@ -1418,17 +1391,25 @@
             this.label2.TabIndex = 1;
             this.label2.Text = "Drum Kits:";
             // 
+            // layoutStageTour
+            // 
+            this.layoutStageTour.BackColor = System.Drawing.Color.Black;
+            this.layoutStageTour.ForeColor = System.Drawing.Color.White;
+            this.layoutStageTour.Name = "layoutStageTour";
+            this.layoutStageTour.Size = new System.Drawing.Size(180, 22);
+            this.layoutStageTour.Text = "Stage Tour";
+            this.layoutStageTour.Click += new System.EventHandler(this.layoutStageTour_Click);
+            // 
             // frmMain
             // 
             this.AllowDrop = true;
             this.AutoScaleMode = System.Windows.Forms.AutoScaleMode.None;
             this.BackColor = System.Drawing.Color.Black;
             this.BackgroundImageLayout = System.Windows.Forms.ImageLayout.None;
-            this.ClientSize = new System.Drawing.Size(1344, 805);
+            this.ClientSize = new System.Drawing.Size(1484, 805);
             this.Controls.Add(this.lblDebug);
             this.Controls.Add(this.panelKits);
             this.Controls.Add(this.panelCharts);
-            this.Controls.Add(this.panelHitBox);
             this.Controls.Add(this.picTrack);
             this.Controls.Add(this.panelMetronome);
             this.Controls.Add(this.panelControls);
@@ -1482,7 +1463,6 @@
             ((System.ComponentModel.ISupportInitialize)(this.picWorking)).EndInit();
             this.panelMetronome.ResumeLayout(false);
             ((System.ComponentModel.ISupportInitialize)(this.picTrack)).EndInit();
-            this.contextMenuStrip1.ResumeLayout(false);
             this.panelCharts.ResumeLayout(false);
             this.panelCharts.PerformLayout();
             this.panelKits.ResumeLayout(false);
@@ -1540,7 +1520,6 @@
         private System.Windows.Forms.ToolStripMenuItem fileToolStripMenuItem;
         private System.Windows.Forms.ToolStripMenuItem exitToolStripMenuItem;
         private System.Windows.Forms.ToolStripMenuItem minimizeToTray;
-        private System.Windows.Forms.Panel panelHitBox;
         private System.Windows.Forms.ToolStripMenuItem showMetronome;
         private System.Windows.Forms.PictureBox MetronomeDown;
         private System.Windows.Forms.PictureBox MetronomeUp;
@@ -1583,9 +1562,6 @@
         private System.Windows.Forms.ToolStripMenuItem resetLayoutToolStripMenuItem;
         private System.Windows.Forms.ToolStripMenuItem layoutCustom;
         private System.Windows.Forms.ToolStripMenuItem layoutTron;
-        private System.Windows.Forms.ContextMenuStrip contextMenuStrip1;
-        private System.Windows.Forms.ToolStripMenuItem styleVerticalScroll;
-        private System.Windows.Forms.ToolStripMenuItem styleRockBand;
         private System.Windows.Forms.ToolStripMenuItem layoutGH5;
         private System.Windows.Forms.Label lblDebug;
         private System.Windows.Forms.ToolStripMenuItem hitVelocityControlsSampleVolume;
@@ -1599,6 +1575,10 @@
         private System.Windows.Forms.ToolStripMenuItem pS4RB4;
         private System.Windows.Forms.ToolStripMenuItem rockBand4;
         private System.Windows.Forms.ToolStripSeparator toolStripMenuItem8;
+        private System.Windows.Forms.ToolStripSeparator toolStripMenuItem9;
+        private System.Windows.Forms.ToolStripMenuItem pcStageTour;
+        private System.Windows.Forms.ToolStripMenuItem layoutStageTour;
     }
 }
+
 

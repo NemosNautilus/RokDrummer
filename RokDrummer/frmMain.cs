@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.Drawing;
@@ -7,18 +7,12 @@ using System.IO;
 using System.Linq;
 using System.Net;
 using System.Reflection;
-using System.Runtime.InteropServices;
 using System.Windows.Forms;
 using RokDrummer.StageKit;
 using RokDrummer.x360;
 using Un4seen.Bass;
 using Un4seen.Bass.AddOn.Mix;
-using Vortice.XInput;
 using NautilusFREE;
-using XInput = Vortice.XInput.XInput;
-using XState = Vortice.XInput.State;
-using XGamepad = Vortice.XInput.Gamepad;
-using XBtns = Vortice.XInput.GamepadButtons;
 
 namespace RokDrummer
 {
@@ -26,8 +20,9 @@ namespace RokDrummer
     {
         private readonly nTools nautilus;
         private readonly NemoTools Tools;
-        private readonly DTAParser Parser;
-        private readonly MIDIStuff MIDITools;
+        private DTAParser Parser;
+        private MIDIStuff MIDITools;
+        private readonly List<MIDITrack> availableDrumCharts = new List<MIDITrack>();
         private StageKitController stageKit;
         private LedDisplay ledDisplay;
         private readonly DrumKit Drumkit;
@@ -45,13 +40,15 @@ namespace RokDrummer
         public double DrumVolume = 1.00;
         public double TrackVolume = 0.75;
         private readonly string ConfigFile;
-        private readonly string LayoutFile;
+        private readonly string LegacyLayoutFile;
+        private readonly string LayoutSettingsPath;
+        private Dictionary<string, Point> initialLayoutPositions;
+        private bool layoutDirty;
         private const int NORMAL_WIDTH = 934;
-        private const int EXTENDED_WIDTH = 1350;
+        private const int EXTENDED_WIDTH = 1500;
         private bool showUpdateMessage;
         private const string AppName = "Rok Drummer";
         private const string NothingLoaded = "No song loaded...click button to load or drag/drop here...";
-        private string SongFile;
         private string SongArtist;
         private string SongTitle;
         private string SongLength;
@@ -59,12 +56,12 @@ namespace RokDrummer
         private double PlaybackSeconds;
         private int BassMixer;
         private int BassStream;
+        private bool audioPointerAllocated;
+        private FolderSong folderSong;
+        private FolderAudioSession folderAudioSession;
         private const int BassBuffer = 100;
         private int MetronomeTempo = 120;
-        private readonly string TempMIDI;
-        private const int NOTE_SPACER = 4;
-        private double PlaybackWindow = 2.0;
-        private const int KICK_HEIGHT = 10;
+
         private Bitmap RESOURCE_BACKGROUND;
         private Bitmap RESOURCE_PANEL;
         private Bitmap RESOURCE_TRACK;
@@ -79,33 +76,6 @@ namespace RokDrummer
         private Bitmap RESOURCE_CYMBAL_B;
         private Bitmap RESOURCE_CYMBAL_G;
         private Bitmap RESOURCE_CYMBAL_OD;
-        // RB drums mappings (XInput / Xbox-style)
-        private const XBtns FLAGS_SNARE = XBtns.RightThumb | XBtns.B;
-        private const XBtns FLAGS_TOM_Y = XBtns.RightThumb | XBtns.Y;
-        private const XBtns FLAGS_TOM_B = XBtns.RightThumb | XBtns.X;
-        private const XBtns FLAGS_TOM_G = XBtns.RightThumb | XBtns.A;
-        private const XBtns FLAGS_HIHAT_OPEN = XBtns.DPadUp | XBtns.RightShoulder | XBtns.Y;
-        private const XBtns FLAGS_HIHAT_CLOSED = XBtns.DPadUp | XBtns.LeftThumb | XBtns.RightShoulder | XBtns.Y;
-        private const XBtns FLAGS_RIDE = XBtns.DPadDown | XBtns.RightShoulder | XBtns.X;
-        private const XBtns FLAGS_CRASH = XBtns.RightShoulder | XBtns.A;
-        private const XBtns FLAGS_KICK_PEDAL = XBtns.LeftShoulder;
-        private const XBtns FLAGS_HIHAT_PEDAL = XBtns.LeftThumb;
-
-        // PS3-style mappings (your original intent preserved)
-        private const XBtns FLAGS_SNARE_PS3 = XBtns.LeftThumb | XBtns.A;
-        private const XBtns FLAGS_TOM_Y_PS3 = XBtns.LeftThumb | XBtns.X;
-        private const XBtns FLAGS_TOM_B_PS3 = XBtns.LeftThumb | XBtns.Y;
-        private const XBtns FLAGS_TOM_G_PS3 = XBtns.LeftThumb | XBtns.B;
-
-        private const XBtns FLAGS_HIHAT_OPEN_PS3 = XBtns.DPadUp | XBtns.RightThumb | XBtns.X;
-
-        private const XBtns FLAGS_HIHAT_CLOSED_PS3 =
-            XBtns.RightShoulder | XBtns.DPadUp | XBtns.RightThumb | XBtns.X;
-
-        private const XBtns FLAGS_RIDE_PS3 = XBtns.DPadDown | XBtns.RightThumb | XBtns.Y;
-        private const XBtns FLAGS_CRASH_PS3 = XBtns.RightThumb | XBtns.B;
-        private const XBtns FLAGS_HIHAT_PEDAL_PS3 = XBtns.RightShoulder;
-
         private Keys KEY_SNARE = Keys.A;
         private Keys KEY_FLAM = Keys.W;
         private Keys KEY_TOM_Y = Keys.S;
@@ -122,19 +92,14 @@ namespace RokDrummer
         private Keys KEY_NEXT_KIT = Keys.PageDown;
         private int STREAM_METRONOME;
         private int STREAM_METRONOME_BEAT;
-        private bool STATE_UP;
-        private bool STATE_DOWN;
-        private bool STATE_LEFT;
-        private bool STATE_RIGHT;
-        private bool STATE_START;
-        private string DefaultDebuggingText;
-        private bool FoggerIsOn;
-        // Choose the bits that matter for pad decoding (no Start/Back/etc.)
-        private const XBtns PAD_MASK = XBtns.A | XBtns.B | XBtns.X | XBtns.Y |
-            XBtns.LeftThumb | XBtns.RightThumb |
-            XBtns.LeftShoulder | XBtns.RightShoulder |
-            XBtns.DPadUp | XBtns.DPadDown;
-
+        private readonly DrumInputFrame controllerFrame = new DrumInputFrame();
+        private readonly DrumInputTracker controllerTracker = new DrumInputTracker();
+        private IDrumInputSource drumInputSource;
+        private string lastControllerDiagnostic;
+        private DrumControllerProfile configuredControllerProfile;
+        private int configuredControllerPlayer = -1;
+        private int activeStageKitIndex = -1;
+        private readonly bool[] connectedXInputSlots = new bool[4];
         private readonly List<string> EmulatorFiles = new List<string>
         {
             "dinput8.dll",
@@ -146,28 +111,26 @@ namespace RokDrummer
         private int MetronomeCount;
         private MIDITrack ActiveChart;
         private List<bool> STATE_INPUT;
-        private List<bool> CurrentInputState;
-        private List<bool> LastInputState;
         private List<PictureBox> DrumKitComponents;
         private List<Bitmap> DrumKitResources;
-        private List<int> DrumKitStreams;
-        private const int DRUM_PARTS = 11;
+        private DrumSampleBank drumSamples;
+        private bool audioInitialized;
+        private bool initializationComplete;
+        private bool closing;
+        private bool resourcesDisposed;
+        private string initializationError;
+        private DateTime lastDrumError;
+        private DateTime lastControllerError;
+        private const int DRUM_PARTS = DrumInputFrame.PadCount;
         private readonly string LayoutPath;
         private string CurrentLayout;
-        private const int ChartGoal = 630;
-        private const int ChartStart = 300;
-        private const int ChartLeft = 98;
         private int drumUserIndex = 0;
         private int stageKitIndex = 1;
-
-        [DllImport("xinput1_3.dll", EntryPoint = "#103")]
-        private static extern void TurnOffController(int controller);
 
         public frmMain()
         {
             InitializeComponent();
             menuStrip.Renderer = new DarkRenderer();
-            contextMenuStrip1.Renderer = new DarkRenderer();
             Width = NORMAL_WIDTH;
             Tools = new NemoTools();
             Parser = new DTAParser();
@@ -178,7 +141,8 @@ namespace RokDrummer
             LayoutPath = Application.StartupPath + "\\layouts\\";
             CurrentLayout = LayoutPath + "rb2\\";
             ConfigFile = Application.StartupPath + "\\bin\\drummer.config";
-            LayoutFile = Application.StartupPath + "\\bin\\layout.config";
+            LegacyLayoutFile = Path.Combine(Application.StartupPath, "bin", "layout.config");
+            LayoutSettingsPath = Path.Combine(Application.StartupPath, "bin", "layouts");
             if (!Directory.Exists(Application.StartupPath + "\\bin\\"))
             {
                 Directory.CreateDirectory(Application.StartupPath + "\\bin\\");
@@ -187,16 +151,23 @@ namespace RokDrummer
             {
                 Directory.CreateDirectory(Application.StartupPath + "\\kits\\");
             }
-            TempMIDI = Application.StartupPath + "\\bin\\temp.mid";
-            if (!Bass.BASS_Init(-1, 44100, BASSInit.BASS_DEVICE_DEFAULT, Handle))
+
+            PrepareResources();
+            initialLayoutPositions = LayoutControls().ToDictionary(pair => pair.Key, pair => pair.Value.Location);
+            try
             {
-                MessageBox.Show("Error initializing BASS.NET:\n" + Bass.BASS_ErrorGetCode() + "\nWon't be able to play any audio!",
-                    AppName, MessageBoxButtons.OK, MessageBoxIcon.Error);
+                CheckBass(Bass.BASS_Init(-1, 44100, BASSInit.BASS_DEVICE_DEFAULT, Handle),
+                    "Initializing audio");
+                audioInitialized = true;
+                Bass.BASS_SetConfig(BASSConfig.BASS_CONFIG_BUFFER, BassBuffer);
+                Bass.BASS_SetConfig(BASSConfig.BASS_CONFIG_UPDATEPERIOD, 5);
+            }
+            catch (Exception ex)
+            {
+                initializationError = ex.Message;
+                Trace.WriteLine(ex);
                 return;
             }
-            Bass.BASS_SetConfig(BASSConfig.BASS_CONFIG_BUFFER, BassBuffer);
-            Bass.BASS_SetConfig(BASSConfig.BASS_CONFIG_UPDATEPERIOD, 5);
-            PrepareResources();
             MouseWheel += frmMain_MouseWheel;
             if (!Directory.Exists(LayoutPath)) return;
             layoutCustom.Enabled = File.Exists(LayoutPath + "custom\\layout.config");
@@ -205,19 +176,14 @@ namespace RokDrummer
         private void PrepareResources()
         {
             STATE_INPUT = new List<bool>();
-            CurrentInputState = new List<bool>();
-            LastInputState = new List<bool>();
             DrumKitComponents = new List<PictureBox>();
             DrumKitResources = new List<Bitmap>();
-            DrumKitStreams = new List<int>();
+            drumSamples = new DrumSampleBank(DRUM_PARTS);
             for (var i = 0; i < DRUM_PARTS; i++)
             {
                 STATE_INPUT.Add(false);
-                CurrentInputState.Add(false);
-                LastInputState.Add(false);
                 DrumKitComponents.Add(null);
                 DrumKitResources.Add(null);
-                DrumKitStreams.Add(0);
             }
             DrumKitComponents[Drumkit.Snare] = picSnare;
             DrumKitComponents[Drumkit.Flam] = picSnare;
@@ -234,174 +200,214 @@ namespace RokDrummer
 
         private void frmMain_MouseWheel(object sender, MouseEventArgs e)
         {
-            if (e.Delta < 0 && PlaybackSeconds > 1.0)
+            if (SongLengthDouble <= 0 || e.Delta == 0) return;
+            double time = Math.Max(0, Math.Min(Math.Max(0, SongLengthDouble - 0.01),
+                PlaybackSeconds + (e.Delta > 0 ? 1.0 : -1.0)));
+            var state = Bass.BASS_ChannelIsActive(BassMixer);
+            PlaybackSeconds = time;
+            if (folderSong != null)
             {
-                PlaybackSeconds -= 1.0;
+                // Rebuild from the same timestamp for every stem, including stems that
+                // ended before this seek. Preserve the paused state without playing audio.
+                if (state == BASSActive.BASS_ACTIVE_PLAYING)
+                    StartPlayback();
+                else if (state == BASSActive.BASS_ACTIVE_PAUSED)
+                    StopBASS();
             }
-            else if (e.Delta > 0 && PlaybackSeconds < SongLengthDouble - 1.0)
+            else if (state == BASSActive.BASS_ACTIVE_PLAYING || state == BASSActive.BASS_ACTIVE_PAUSED)
             {
-                PlaybackSeconds += 1.0;
+                BassMix.BASS_Mixer_ChannelSetPosition(BassStream,
+                    Bass.BASS_ChannelSeconds2Bytes(BassStream, PlaybackSeconds));
             }
-            UpdateTime();
-            if (Bass.BASS_ChannelIsActive(BassMixer) != BASSActive.BASS_ACTIVE_PAUSED &&
-                Bass.BASS_ChannelIsActive(BassMixer) != BASSActive.BASS_ACTIVE_PLAYING)
-            {
-                return;
-            }
-            BassMix.BASS_Mixer_ChannelSetPosition(BassStream,
-                Bass.BASS_ChannelSeconds2Bytes(BassStream, PlaybackSeconds));
             ResetPlayedNotes();
+            UpdateTime();
+            picTrack.Invalidate();
         }
-
         private void SaveConfig()
         {
-            var sw = new StreamWriter(ConfigFile, false);
-            sw.WriteLine("//Created with " + AppName + " " + GetAppVersion());
-            sw.WriteLine("DrumVolume=" + DrumVolume);
-            sw.WriteLine("TrackVolume=" + TrackVolume);
-            sw.WriteLine("ForceHiHatClosed=" + forceClosedHihat.Checked);
-            sw.WriteLine("DoubleBassPedal=" + doubleBassPedal.Checked);
-            sw.WriteLine("PlayAlongMode=" + playAlongMode.Checked);
-            sw.WriteLine("SilenceDrumTrack=" + silenceDrumsTrack.Checked);
-            sw.WriteLine("ShowMetronome=" + showMetronome.Checked);
-            sw.WriteLine("MetronomeTempo=" + MetronomeTempo);
-            sw.WriteLine("KeyMapSnare=" + KEY_SNARE);
-            sw.WriteLine("KeyMapFlam=" + KEY_FLAM);
-            sw.WriteLine("KeyMapYellowTom=" + KEY_TOM_Y);
-            sw.WriteLine("KeyMapBlueTom=" + KEY_TOM_B);
-            sw.WriteLine("KeyMapGreenTom=" + KEY_TOM_G);
-            sw.WriteLine("KeyMapHiHat=" + KEY_HIHAT);
-            sw.WriteLine("KeyMapRide=" + KEY_RIDE);
-            sw.WriteLine("KeyMapCrash=" + KEY_CRASH);
-            sw.WriteLine("KeyMapBassPedal=" + KEY_KICK_PEDAL);
-            sw.WriteLine("KeyMapHiHatPedal=" + KEY_HIHAT_PEDAL);
-            sw.WriteLine("KeyMapNextKit=" + KEY_NEXT_KIT);
-            sw.WriteLine("KeyMapPrevKit=" + KEY_PREV_KIT);
-            sw.WriteLine("KeyMapVolumeUp=" + KEY_VOLUME_UP);
-            sw.WriteLine("KeyMapVolumeDown=" + KEY_VOLUME_DOWN);
-            sw.WriteLine("LastActiveKit=" + (cboKits.SelectedIndex == -1 ? "" : cboKits.Items[cboKits.SelectedIndex]));
-            sw.WriteLine("RockBand1Kit=" + rockBand1.Checked);
-            sw.WriteLine("RockBand2Kit=" + rockBand2.Checked);
-            sw.WriteLine("PS3EKit=" + pS3EKit.Checked);
-            sw.WriteLine("LayoutPath=" + CurrentLayout);
-            sw.WriteLine("ShowChartSelection=" + showChartSelection.Checked);
-            sw.WriteLine("AutoPlayChart=" + autoPlayWithChart.Checked);
-            sw.WriteLine("DoProDrums=" + radioProDrums.Checked);
-            sw.WriteLine("LayoutIon=" + layoutIon.Checked);
-            sw.WriteLine("LayoutRB1=" + layoutRB1.Checked);
-            sw.WriteLine("LayoutRB2=" + layoutRB2.Checked);
-            sw.WriteLine("LayoutTron=" + layoutTron.Checked);
-            sw.WriteLine("LayoutCustom=" + layoutCustom.Checked);
-            sw.WriteLine("PS3GH5Kit=" + pS3GH5Kit.Checked);
-            sw.WriteLine("LayoutGH5=" + layoutGH5.Checked);
-            sw.WriteLine("StyleVertical=" + styleVerticalScroll.Checked);
-            sw.WriteLine("StyleRockBand=" + styleRockBand.Checked);
-            sw.WriteLine("UseVelocityData=" + hitVelocityControlsSampleVolume.Checked);
-            sw.Dispose();
-            SaveLayout();
+            var values = new Dictionary<string, object>
+            {
+                ["DrumVolume"] = DrumVolume,
+                ["TrackVolume"] = TrackVolume,
+                ["ForceHiHatClosed"] = forceClosedHihat.Checked,
+                ["DoubleBassPedal"] = doubleBassPedal.Checked,
+                ["PlayAlongMode"] = playAlongMode.Checked,
+                ["SilenceDrumTrack"] = silenceDrumsTrack.Checked,
+                ["ShowMetronome"] = showMetronome.Checked,
+                ["MetronomeTempo"] = MetronomeTempo,
+                ["KeyMapSnare"] = KEY_SNARE,
+                ["KeyMapFlam"] = KEY_FLAM,
+                ["KeyMapYellowTom"] = KEY_TOM_Y,
+                ["KeyMapBlueTom"] = KEY_TOM_B,
+                ["KeyMapGreenTom"] = KEY_TOM_G,
+                ["KeyMapHiHat"] = KEY_HIHAT,
+                ["KeyMapRide"] = KEY_RIDE,
+                ["KeyMapCrash"] = KEY_CRASH,
+                ["KeyMapBassPedal"] = KEY_KICK_PEDAL,
+                ["KeyMapHiHatPedal"] = KEY_HIHAT_PEDAL,
+                ["KeyMapNextKit"] = KEY_NEXT_KIT,
+                ["KeyMapPrevKit"] = KEY_PREV_KIT,
+                ["KeyMapVolumeUp"] = KEY_VOLUME_UP,
+                ["KeyMapVolumeDown"] = KEY_VOLUME_DOWN,
+                ["LastActiveKit"] = cboKits.SelectedItem?.ToString() ?? "",
+                ["RockBand1Kit"] = rockBand1.Checked,
+                ["RockBand2Kit"] = rockBand2.Checked,
+                ["RockBand4Kit"] = rockBand4.Checked,
+                ["PS3EKit"] = pS3EKit.Checked,
+                ["PS3GH5Kit"] = pS3GH5Kit.Checked,
+                ["PS4RB4Kit"] = pS4RB4.Checked,
+                // Store just the layout name so moving the application does not break it.
+                ["LayoutPath"] = Path.GetFileName(CurrentLayout.TrimEnd('\\', '/')),
+                ["ShowChartSelection"] = showChartSelection.Checked,
+                ["AutoPlayChart"] = autoPlayWithChart.Checked,
+                ["DoProDrums"] = radioProDrums.Checked,
+                ["LayoutIon"] = layoutIon.Checked,
+                ["LayoutRB1"] = layoutRB1.Checked,
+                ["LayoutRB2"] = layoutRB2.Checked,
+                ["LayoutTron"] = layoutTron.Checked,
+                ["LayoutCustom"] = layoutCustom.Checked,
+                ["LayoutGH5"] = layoutGH5.Checked,
+                ["LayoutStageTour"] = layoutStageTour.Checked,
+                ["UseVelocityData"] = hitVelocityControlsSampleVolume.Checked
+            };
+            WriteSettings(ConfigFile, values);
         }
 
-        private void SaveLayout()
+        private bool WriteSettings(string path, IEnumerable<KeyValuePair<string, object>> values)
         {
-            var sw = new StreamWriter(LayoutFile, false);
-            sw.WriteLine("//Created with " + AppName + " " + GetAppVersion());
-            sw.WriteLine("//Do not modify manually ... use the program to modify your layout!");
-            sw.WriteLine("DrumKits=" + panelKits.Left + "," + panelKits.Top);
-            sw.WriteLine("Charts=" + panelCharts.Left + "," + panelCharts.Top);
-            sw.WriteLine("Metronome=" + panelMetronome.Left + "," + panelMetronome.Top);
-            for (var i = 0; i < DRUM_PARTS; i++)
+            try
             {
-                sw.WriteLine(DrumKitComponents[i].Name + "=" + DrumKitComponents[i].Left + "," +
-                             DrumKitComponents[i].Top);
+                SettingsFile.Write(path, "//Created with " + AppName + " " + GetAppVersion(), values);
+                return true;
             }
-            sw.Dispose();
+            catch (Exception ex)
+            {
+                Debug.WriteLine(ex);
+                MessageBox.Show("Couldn't save " + Path.GetFileName(path) + ":\n" + ex.Message,
+                    AppName, MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                return false;
+            }
         }
+
+        private string CurrentLayoutName => Path.GetFileName(CurrentLayout.TrimEnd('\\', '/'));
+
+        // Keep the installed layout as the reset baseline, and save user positions separately.
+        private string CurrentLayoutSettingsFile => Path.Combine(LayoutSettingsPath, CurrentLayoutName + ".config");
+
+        private IEnumerable<KeyValuePair<string, Control>> LayoutControls()
+        {
+            yield return new KeyValuePair<string, Control>("DrumKits", panelKits);
+            yield return new KeyValuePair<string, Control>("Charts", panelCharts);
+            yield return new KeyValuePair<string, Control>("Metronome", panelMetronome);
+            foreach (var component in DrumKitComponents.Where(c => c != null).Distinct())
+                yield return new KeyValuePair<string, Control>(component.Name, component);
+        }
+
+        private bool SaveLayout()
+        {
+            if (!layoutDirty) return true;
+            var positions = LayoutControls().ToDictionary(pair => pair.Key,
+                pair => (object)FormatLocation(pair.Value.Location));
+            if (!WriteSettings(CurrentLayoutSettingsFile, positions)) return false;
+            layoutDirty = false;
+            return true;
+        }
+
+        private static string FormatLocation(Point point)
+            => point.X.ToString(CultureInfo.InvariantCulture) + "," + point.Y.ToString(CultureInfo.InvariantCulture);
 
         private void LoadLayout()
         {
-            if (!File.Exists(LayoutFile)) return;
-            var sr = new StreamReader(LayoutFile);
+            var defaults = SettingsFile.Read(Path.Combine(CurrentLayout, "layout.config"));
+            var custom = SettingsFile.Read(CurrentLayoutSettingsFile);
+            foreach (var pair in LayoutControls())
+            {
+                var defaultLocation = defaults.Location(pair.Key, initialLayoutPositions[pair.Key]);
+                pair.Value.Location = custom.Location(pair.Key, defaultLocation);
+            }
+            layoutDirty = false;
+        }
+
+        // Older versions only remembered the last layout's positions. Transfer that one
+        // legacy file once, keeping a backup so Reset Layout cannot accidentally restore it.
+        private void MigrateLegacyLayout(SettingsFile settings)
+        {
+            if (!File.Exists(LegacyLayoutFile)) return;
+            string backup = LegacyLayoutFile + ".legacy.bak";
+            if (File.Exists(backup)) return;
             try
             {
-                sr.ReadLine();
-                sr.ReadLine();
-                var location = Tools.GetConfigString(sr.ReadLine()).Split(',');
-                panelKits.Location = new Point(int.Parse(location[0]), int.Parse(location[1]));
-                location = Tools.GetConfigString(sr.ReadLine()).Split(',');
-                panelCharts.Location = new Point(int.Parse(location[0]), int.Parse(location[1]));
-                location = Tools.GetConfigString(sr.ReadLine()).Split(',');
-                panelMetronome.Location = new Point(int.Parse(location[0]), int.Parse(location[1]));
-                for (var i = 0; i < DRUM_PARTS; i++)
+                var defaults = SettingsFile.Read(Path.Combine(CurrentLayout, "layout.config"));
+                var legacy = SettingsFile.Read(LegacyLayoutFile);
+                string lastLayout = Path.GetFileName(settings.Text("LayoutPath").TrimEnd('\\', '/'));
+                // Only migrate when the saved layout is explicitly identified. An old shared
+                // file with no matching layout name cannot safely be assigned to a new kit.
+                bool matches = string.Equals(lastLayout, CurrentLayoutName, StringComparison.OrdinalIgnoreCase);
+                bool changed = matches && LayoutControls().Any(pair =>
                 {
-                    location = Tools.GetConfigString(sr.ReadLine()).Split(',');
-                    DrumKitComponents[i].Location = new Point(int.Parse(location[0]), int.Parse(location[1]));
+                    Point baseline = defaults.Location(pair.Key, initialLayoutPositions[pair.Key]);
+                    return legacy.Location(pair.Key, baseline) != baseline;
+                });
+                File.Move(LegacyLayoutFile, backup);
+                if (changed && !File.Exists(CurrentLayoutSettingsFile))
+                {
+                    Directory.CreateDirectory(LayoutSettingsPath);
+                    File.Copy(backup, CurrentLayoutSettingsFile);
                 }
             }
-            catch (Exception)
-            { }
-            sr.Dispose();
+            catch (Exception ex)
+            {
+                Debug.WriteLine(ex);
+                MessageBox.Show("Could not migrate the previous layout positions. Your old file has been preserved.\n" + ex.Message,
+                    AppName, MessageBoxButtons.OK, MessageBoxIcon.Warning);
+            }
         }
 
         private void LoadConfig()
         {
-            if (!File.Exists(ConfigFile))
-            {
-                if (cboKits.Items.Count > 0)
-                {
-                    cboKits.SelectedIndex = 0;
-                }
-                return;
-            }
-            var sr = new StreamReader(ConfigFile);
-            try
-            {
-                sr.ReadLine();
-                DrumVolume = Convert.ToDouble(Tools.GetConfigString(sr.ReadLine()));
-                TrackVolume = Convert.ToDouble(Tools.GetConfigString(sr.ReadLine()));
-                forceClosedHihat.Checked = sr.ReadLine().Contains("True");
-                doubleBassPedal.Checked = sr.ReadLine().Contains("True");
-                playAlongMode.Checked = sr.ReadLine().Contains("True");
-                silenceDrumsTrack.Checked = sr.ReadLine().Contains("True");
-                showMetronome.Checked = sr.ReadLine().Contains("True");
-                panelMetronome.Visible = showMetronome.Checked;
-                MetronomeTempo = Convert.ToInt16(Tools.GetConfigString(sr.ReadLine()));
-                KEY_SNARE = (Keys)Enum.Parse(typeof(Keys), Tools.GetConfigString(sr.ReadLine()));
-                KEY_FLAM = (Keys)Enum.Parse(typeof(Keys), Tools.GetConfigString(sr.ReadLine()));
-                KEY_TOM_Y = (Keys)Enum.Parse(typeof(Keys), Tools.GetConfigString(sr.ReadLine()));
-                KEY_TOM_B = (Keys)Enum.Parse(typeof(Keys), Tools.GetConfigString(sr.ReadLine()));
-                KEY_TOM_G = (Keys)Enum.Parse(typeof(Keys), Tools.GetConfigString(sr.ReadLine()));
-                KEY_HIHAT = (Keys)Enum.Parse(typeof(Keys), Tools.GetConfigString(sr.ReadLine()));
-                KEY_RIDE = (Keys)Enum.Parse(typeof(Keys), Tools.GetConfigString(sr.ReadLine()));
-                KEY_CRASH = (Keys)Enum.Parse(typeof(Keys), Tools.GetConfigString(sr.ReadLine()));
-                KEY_KICK_PEDAL = (Keys)Enum.Parse(typeof(Keys), Tools.GetConfigString(sr.ReadLine()));
-                KEY_HIHAT_PEDAL = (Keys)Enum.Parse(typeof(Keys), Tools.GetConfigString(sr.ReadLine()));
-                KEY_NEXT_KIT = (Keys)Enum.Parse(typeof(Keys), Tools.GetConfigString(sr.ReadLine()));
-                KEY_PREV_KIT = (Keys)Enum.Parse(typeof(Keys), Tools.GetConfigString(sr.ReadLine()));
-                KEY_VOLUME_UP = (Keys)Enum.Parse(typeof(Keys), Tools.GetConfigString(sr.ReadLine()));
-                KEY_VOLUME_DOWN = (Keys)Enum.Parse(typeof(Keys), Tools.GetConfigString(sr.ReadLine()));
-                ActiveDrumKit = Tools.GetConfigString(sr.ReadLine());
-                rockBand1.Checked = sr.ReadLine().Contains("True");
-                rockBand2.Checked = sr.ReadLine().Contains("True");
-                pS3EKit.Checked = sr.ReadLine().Contains("True");
-                CurrentLayout = Tools.GetConfigString(sr.ReadLine());
-                showChartSelection.Checked = sr.ReadLine().Contains("True");
-                autoPlayWithChart.Checked = sr.ReadLine().Contains("True");
-                radioProDrums.Checked = sr.ReadLine().Contains("True");
-                radioDrums.Checked = !radioProDrums.Checked;
-                layoutIon.Checked = sr.ReadLine().Contains("True");
-                layoutRB1.Checked = sr.ReadLine().Contains("True");
-                layoutRB2.Checked = sr.ReadLine().Contains("True");
-                layoutTron.Checked = sr.ReadLine().Contains("True");
-                layoutCustom.Checked = sr.ReadLine().Contains("True");
-                pS3GH5Kit.Checked = sr.ReadLine().Contains("True");
-                layoutGH5.Checked = sr.ReadLine().Contains("True");
-                styleVerticalScroll.Checked = sr.ReadLine().Contains("True");
-                styleRockBand.Checked = sr.ReadLine().Contains("True");
-                hitVelocityControlsSampleVolume.Checked = sr.ReadLine().Contains("True");
-            }
-            catch (Exception)
-            { }
-            sr.Dispose();
+            var settings = SettingsFile.Read(ConfigFile);
+            DrumVolume = settings.Volume("DrumVolume", DrumVolume);
+            TrackVolume = settings.Volume("TrackVolume", TrackVolume);
+            forceClosedHihat.Checked = settings.Boolean("ForceHiHatClosed", forceClosedHihat.Checked);
+            doubleBassPedal.Checked = settings.Boolean("DoubleBassPedal", doubleBassPedal.Checked);
+            playAlongMode.Checked = settings.Boolean("PlayAlongMode", playAlongMode.Checked);
+            silenceDrumsTrack.Checked = settings.Boolean("SilenceDrumTrack", silenceDrumsTrack.Checked);
+            showMetronome.Checked = settings.Boolean("ShowMetronome", showMetronome.Checked);
+            panelMetronome.Visible = showMetronome.Checked;
+            MetronomeTempo = settings.Integer("MetronomeTempo", MetronomeTempo, 10, 500);
+            KEY_SNARE = settings.EnumValue("KeyMapSnare", KEY_SNARE);
+            KEY_FLAM = settings.EnumValue("KeyMapFlam", KEY_FLAM);
+            KEY_TOM_Y = settings.EnumValue("KeyMapYellowTom", KEY_TOM_Y);
+            KEY_TOM_B = settings.EnumValue("KeyMapBlueTom", KEY_TOM_B);
+            KEY_TOM_G = settings.EnumValue("KeyMapGreenTom", KEY_TOM_G);
+            KEY_HIHAT = settings.EnumValue("KeyMapHiHat", KEY_HIHAT);
+            KEY_RIDE = settings.EnumValue("KeyMapRide", KEY_RIDE);
+            KEY_CRASH = settings.EnumValue("KeyMapCrash", KEY_CRASH);
+            KEY_KICK_PEDAL = settings.EnumValue("KeyMapBassPedal", KEY_KICK_PEDAL);
+            KEY_HIHAT_PEDAL = settings.EnumValue("KeyMapHiHatPedal", KEY_HIHAT_PEDAL);
+            KEY_NEXT_KIT = settings.EnumValue("KeyMapNextKit", KEY_NEXT_KIT);
+            KEY_PREV_KIT = settings.EnumValue("KeyMapPrevKit", KEY_PREV_KIT);
+            KEY_VOLUME_UP = settings.EnumValue("KeyMapVolumeUp", KEY_VOLUME_UP);
+            KEY_VOLUME_DOWN = settings.EnumValue("KeyMapVolumeDown", KEY_VOLUME_DOWN);
+            ActiveDrumKit = settings.Text("LastActiveKit");
+
+            // Exactly one controller model is restored. Legacy configs did not save RB4/PS4.
+            var selectedKit = settings.Boolean("RockBand1Kit", false) ? rockBand1 :
+                settings.Boolean("RockBand4Kit", false) ? rockBand4 :
+                settings.Boolean("PS3EKit", false) ? pS3EKit :
+                settings.Boolean("PS3GH5Kit", false) ? pS3GH5Kit :
+                settings.Boolean("PS4RB4Kit", false) ? pS4RB4 : rockBand2;
+            foreach (var item in new[] { rockBand1, rockBand2, rockBand4, pS3EKit, pS3GH5Kit, pS4RB4 })
+                item.Checked = item == selectedKit;
+
+            showChartSelection.Checked = settings.Boolean("ShowChartSelection", showChartSelection.Checked);
+            autoPlayWithChart.Checked = settings.Boolean("AutoPlayChart", autoPlayWithChart.Checked);
+            radioProDrums.Checked = settings.Boolean("DoProDrums", radioProDrums.Checked);
+            radioDrums.Checked = !radioProDrums.Checked;
+            hitVelocityControlsSampleVolume.Checked = settings.Boolean("UseVelocityData", hitVelocityControlsSampleVolume.Checked);
+
+            RestoreLayoutSelection(settings);
+            MigrateLegacyLayout(settings);
             Width = playAlongMode.Checked ? EXTENDED_WIDTH : NORMAL_WIDTH;
             LoadLayout();
             UpdateTrackVolume();
@@ -409,17 +415,53 @@ namespace RokDrummer
             SelectActiveKit();
         }
 
-        private void SelectActiveKit()
+        private Dictionary<string, ToolStripMenuItem> LayoutMenuItems()
         {
-            if (string.IsNullOrEmpty(ActiveDrumKit) || cboKits.Items.Count == 0) return;
-            for (var i = 0; i < cboKits.Items.Count; i++)
+            return new Dictionary<string, ToolStripMenuItem>(StringComparer.OrdinalIgnoreCase)
             {
-                if (cboKits.Items[i].ToString() != ActiveDrumKit) continue;
-                cboKits.SelectedIndex = i;
-                break;
-            }
+                ["ion"] = layoutIon,
+                ["rb1"] = layoutRB1,
+                ["rb2"] = layoutRB2,
+                ["tron"] = layoutTron,
+                ["custom"] = layoutCustom,
+                ["gh5"] = layoutGH5,
+                ["stagetour"] = layoutStageTour
+            };
         }
 
+        private void UpdateLayoutMenuSelection()
+        {
+            foreach (var item in LayoutMenuItems())
+                item.Value.Checked = item.Key.Equals(CurrentLayoutName, StringComparison.OrdinalIgnoreCase);
+        }
+
+        private void RestoreLayoutSelection(SettingsFile settings)
+        {
+            var layouts = LayoutMenuItems();
+            string name = "";
+            try { name = Path.GetFileName(settings.Text("LayoutPath").TrimEnd('\\', '/')); }
+            catch (ArgumentException) { }
+            // Also tolerate older settings that only contain the selected layout flag.
+            if (!layouts.ContainsKey(name))
+            {
+                name = settings.Boolean("LayoutIon", false) ? "ion" :
+                    settings.Boolean("LayoutRB1", false) ? "rb1" :
+                    settings.Boolean("LayoutTron", false) ? "tron" :
+                    settings.Boolean("LayoutCustom", false) ? "custom" :
+                    settings.Boolean("LayoutGH5", false) ? "gh5" :
+                    settings.Boolean("LayoutStageTour", false) ? "stagetour" : "rb2";
+            }
+            if (!File.Exists(Path.Combine(LayoutPath, name, "layout.config"))) name = "rb2";
+            CurrentLayout = Path.Combine(LayoutPath, name) + Path.DirectorySeparatorChar;
+            UpdateLayoutMenuSelection();
+        }
+
+        private void SelectActiveKit()
+        {
+            if (cboKits.Items.Count == 0) return;
+            int index = cboKits.FindStringExact(ActiveDrumKit ?? "");
+            cboKits.SelectedIndex = index >= 0 ? index : 0;
+        }
         private void UpdateDrumKit()
         {
             if (rockBand1.Checked)
@@ -429,6 +471,10 @@ namespace RokDrummer
             else if (pS3GH5Kit.Checked)
             {
                 layoutGH5.PerformClick();
+            }
+            else if (pcStageTour.Checked)
+            {
+                layoutStageTour.PerformClick();
             }
             else
             {
@@ -465,33 +511,46 @@ namespace RokDrummer
             return "v" + String.Format("{0}.{1}.{2}", vers.Major, vers.Minor, vers.Build);
         }
 
-        private void LoadLayoutImages()
+        private bool LoadLayoutImages()
         {
+            Bitmap background = null;
+            var newImages = Enumerable.Repeat<Bitmap>(null, DRUM_PARTS).ToList();
             try
             {
-                RESOURCE_BACKGROUND = (Bitmap)Tools.NemoLoadImage(CurrentLayout + "background.jpg");
-                DrumKitResources[Drumkit.Snare] = (Bitmap)Tools.NemoLoadImage(CurrentLayout + "hit_snare.png");
-                DrumKitResources[Drumkit.Flam] = DrumKitResources[Drumkit.Snare];
-                DrumKitResources[Drumkit.TomYellow] = (Bitmap)Tools.NemoLoadImage(CurrentLayout + "hit_tom_y.png");
-                DrumKitResources[Drumkit.TomBlue] = (Bitmap)Tools.NemoLoadImage(CurrentLayout + "hit_tom_b.png");
-                DrumKitResources[Drumkit.TomGreen] = (Bitmap)Tools.NemoLoadImage(CurrentLayout + "hit_tom_g.png");
-                DrumKitResources[Drumkit.HiHatOpen] = (Bitmap)Tools.NemoLoadImage(CurrentLayout + "hit_cymbal_y.png");
-                DrumKitResources[Drumkit.HiHatClosed] = DrumKitResources[Drumkit.HiHatOpen];
-                DrumKitResources[Drumkit.Ride] = (Bitmap)Tools.NemoLoadImage(CurrentLayout + "hit_cymbal_b.png");
-                DrumKitResources[Drumkit.Crash] = (Bitmap)Tools.NemoLoadImage(CurrentLayout + "hit_cymbal_g.png");
-                DrumKitResources[Drumkit.KickPedal] = (Bitmap)Tools.NemoLoadImage(CurrentLayout + "hit_pedal_r.png");
-                DrumKitResources[Drumkit.HiHatPedal] = (Bitmap)Tools.NemoLoadImage(CurrentLayout + "hit_pedal_l.png");
-                BackgroundImage = RESOURCE_BACKGROUND;
+                background = (Bitmap)Tools.NemoLoadImage(CurrentLayout + "background.jpg");
+                newImages[Drumkit.Snare] = (Bitmap)Tools.NemoLoadImage(CurrentLayout + "hit_snare.png");
+                newImages[Drumkit.Flam] = newImages[Drumkit.Snare];
+                newImages[Drumkit.TomYellow] = (Bitmap)Tools.NemoLoadImage(CurrentLayout + "hit_tom_y.png");
+                newImages[Drumkit.TomBlue] = (Bitmap)Tools.NemoLoadImage(CurrentLayout + "hit_tom_b.png");
+                newImages[Drumkit.TomGreen] = (Bitmap)Tools.NemoLoadImage(CurrentLayout + "hit_tom_g.png");
+                newImages[Drumkit.HiHatOpen] = (Bitmap)Tools.NemoLoadImage(CurrentLayout + "hit_cymbal_y.png");
+                newImages[Drumkit.HiHatClosed] = newImages[Drumkit.HiHatOpen];
+                newImages[Drumkit.Ride] = (Bitmap)Tools.NemoLoadImage(CurrentLayout + "hit_cymbal_b.png");
+                newImages[Drumkit.Crash] = (Bitmap)Tools.NemoLoadImage(CurrentLayout + "hit_cymbal_g.png");
+                newImages[Drumkit.KickPedal] = (Bitmap)Tools.NemoLoadImage(CurrentLayout + "hit_pedal_r.png");
+                newImages[Drumkit.HiHatPedal] = (Bitmap)Tools.NemoLoadImage(CurrentLayout + "hit_pedal_l.png");
+                if (background == null) throw new FileNotFoundException("Layout background.jpg is missing.");
             }
-            catch (Exception)
+            catch (Exception ex)
             {
-                MessageBox.Show(
-                    "Some of the layout images were missing so I couldn't load them\n" + AppName +
-                    " includes all the necessary images when you download it, " +
-                    "if you're going to modify it, you need to make sure your modified files have the exact same name as the original files",
+                background?.Dispose();
+                foreach (var image in newImages.Where(image => image != null).Distinct()) image.Dispose();
+                MessageBox.Show("Could not load layout images: " + ex.Message,
                     AppName, MessageBoxButtons.OK, MessageBoxIcon.Error);
+                return false;
             }
+            var oldBackground = RESOURCE_BACKGROUND;
+            var oldImages = DrumKitResources;
+            foreach (var box in DrumKitComponents.Distinct()) box.Image = null;
+            RESOURCE_BACKGROUND = background;
+            DrumKitResources = newImages;
+            BackgroundImage = RESOURCE_BACKGROUND;
             UpdateDrumKitComponents();
+            for (int i = 0; i < DRUM_PARTS; i++)
+                if (customizeLayout.Checked || STATE_INPUT[i]) DrumKitComponents[i].Image = DrumKitResources[i];
+            oldBackground?.Dispose();
+            foreach (var image in oldImages.Where(image => image != null).Distinct()) image.Dispose();
+            return true;
         }
 
         private void LoadImages()
@@ -527,13 +586,16 @@ namespace RokDrummer
                     AppName, MessageBoxButtons.OK, MessageBoxIcon.Error);
             }
             panelControls.BackgroundImage = RESOURCE_PANEL;
-            picTrack.Image = RESOURCE_TRACK;
             panelMetronome.BackgroundImage = RESOURCE_METRONOME;
             try
             {
+                FreeStream(ref STREAM_METRONOME);
+                FreeStream(ref STREAM_METRONOME_BEAT);
                 STREAM_METRONOME = Bass.BASS_StreamCreateFile(res + "metronome.wav", 0L, 0L, BASSFlag.BASS_SAMPLE_FLOAT);
                 STREAM_METRONOME_BEAT = Bass.BASS_StreamCreateFile(res + "metronome_beat.wav", 0L, 0L,
                     BASSFlag.BASS_SAMPLE_FLOAT);
+                if (STREAM_METRONOME == 0 || STREAM_METRONOME_BEAT == 0)
+                    throw new InvalidOperationException("One or more metronome samples could not be opened.");
             }
             catch (Exception ex)
             {
@@ -596,6 +658,7 @@ namespace RokDrummer
             if (cboKits.SelectedIndex == -1)
             {
                 ActiveDrumKit = "";
+                if (audioInitialized) drumSamples.Dispose();
                 return;
             }
             ActiveDrumKit = DrumKits[cboKits.SelectedIndex] + "\\";
@@ -604,103 +667,147 @@ namespace RokDrummer
 
         private void LoadDrumKits()
         {
-            var Samples = new List<string>
+            if (!audioInitialized || closing || string.IsNullOrEmpty(ActiveDrumKit)) return;
+            var samples = new[]
             {
-                "snare",
-                "flam",
-                "tom_yellow",
-                "tom_blue",
-                "tom_green",
-                "hihat_open",
-                "hihat_closed",
-                "ride",
-                "crash",
-                "kick",
-                doubleBassPedal.Checked ? "kick" : "hihat_kick",
+                "snare", "flam", "tom_yellow", "tom_blue", "tom_green",
+                "hihat_open", "hihat_closed", "ride", "crash", "kick",
+                doubleBassPedal.Checked ? "kick" : "hihat_kick"
             };
-            for (var i = 0; i < Samples.Count; i++)
+            var errors = new List<string>();
+            for (int i = 0; i < samples.Length; i++)
             {
-                try
-                {
-                    if (File.Exists(ActiveDrumKit + Samples[i] + ".wav"))
-                    {
-                        DrumKitStreams[i] = Bass.BASS_StreamCreateFile(ActiveDrumKit + Samples[i] + ".wav", 0L, 0L,
-                            BASSFlag.BASS_SAMPLE_FLOAT);
-                    }
-                    else
-                    {
-                        MessageBox.Show("Sample '" + Samples[i] + ".wav' is missing!\nSample will NOT play.", AppName,
-                            MessageBoxButtons.OK, MessageBoxIcon.Error);
-                        DrumKitStreams[i] = 0;
-                    }
-                }
-                catch (Exception ex)
-                {
-                    MessageBox.Show(
-                        "Error loading kit sample: " + Samples[i] + ".wav:\n" + ex.Message + "\nSample will NOT play.",
-                        AppName, MessageBoxButtons.OK, MessageBoxIcon.Error);
-                }
+                var error = drumSamples.ReplacePad(i, Path.Combine(ActiveDrumKit, samples[i] + ".wav"));
+                if (error != null) errors.Add(error);
             }
             UpdateDrumVolume(false, true);
+            if (errors.Count != 0)
+                MessageBox.Show("Some samples could not be loaded:\n" + string.Join("\n", errors),
+                    AppName, MessageBoxButtons.OK, MessageBoxIcon.Warning);
         }
 
         private void PlaySample(int index, int velocity = 127)
         {
-            if (DrumKitStreams[index] == 0) return;
-            if (hitVelocityControlsSampleVolume.Checked)
-            {
-                Bass.BASS_ChannelSetAttribute(DrumKitStreams[index], BASSAttribute.BASS_ATTRIB_VOL, (float)(velocity / 127.0));
-            }
-            else
-            {
-                Bass.BASS_ChannelSetAttribute(DrumKitStreams[index], BASSAttribute.BASS_ATTRIB_VOL, 1.0f);
-            }
-            Bass.BASS_ChannelPlay(DrumKitStreams[index], true);
+            if (closing) return;
             STATE_INPUT[index] = true;
+            try
+            {
+                // Apply the option at the audio boundary, regardless of the source of
+                // the hit. Keep its logical pad index unchanged for release handling.
+                int sampleIndex = ResolveDrumSampleIndex(index, forceClosedHihat.Checked);
+                if (audioInitialized) drumSamples.Play(sampleIndex, hitVelocityControlsSampleVolume.Checked, velocity);
+            }
+            catch (Exception ex)
+            {
+                if ((DateTime.UtcNow - lastDrumError).TotalSeconds >= 5)
+                {
+                    lastDrumError = DateTime.UtcNow;
+                    Trace.WriteLine(ex);
+                }
+            }
             UpdateDrumHits(index);
+        }
+
+        private static int ResolveDrumSampleIndex(int index, bool forceClosed)
+        {
+            return forceClosed && index == (int)DrumPad.HiHatOpen
+                ? (int)DrumPad.HiHatClosed
+                : index;
+        }
+
+        private DrumControllerProfile SelectedControllerProfile()
+        {
+            if (pS3EKit.Checked) return DrumControllerProfile.PS3EKit;
+            if (pS3GH5Kit.Checked) return DrumControllerProfile.PS3GH5Kit;
+            if (rockBand1.Checked) return DrumControllerProfile.RockBand1;
+            if (rockBand4.Checked) return DrumControllerProfile.RockBand4;
+            if (pS4RB4.Checked) return DrumControllerProfile.PS4RB4;
+            return DrumControllerProfile.RockBand2;
+        }
+
+        private void EnsureDrumInputSource()
+        {
+            if (closing) return;
+            var profile = SelectedControllerProfile();
+            if (drumInputSource != null && configuredControllerPlayer == drumUserIndex &&
+                configuredControllerProfile == profile) return;
+            ResetControllerInput();
+            lastControllerDiagnostic = null;
+            drumInputSource?.Dispose();
+            // Additional transports (e.g. a native HID drum kit) can be selected here.
+            drumInputSource = new XInputDrumSource(drumUserIndex, profile);
+            configuredControllerPlayer = drumUserIndex;
+            configuredControllerProfile = profile;
+        }
+
+        private void ReportControllerError(Exception ex)
+        {
+            if ((DateTime.UtcNow - lastControllerError).TotalSeconds < 5) return;
+            lastControllerError = DateTime.UtcNow;
+            Trace.WriteLine(ex);
+        }
+
+        private void ResetControllerInput()
+        {
+            int releases = controllerTracker.Reset();
+            controllerFrame.Clear();
+            ReleaseControllerPads(releases);
+        }
+
+        private void ReleaseControllerPads(int releases)
+        {
+            for (int i = 0; i < DRUM_PARTS; i++)
+            {
+                if ((releases & (1 << i)) == 0) continue;
+                STATE_INPUT[i] = false;
+                UpdateDrumHits(i);
+            }
+        }
+
+        private void SetControllerConnected(bool connected)
+        {
+            string status = connected ? "Connected" : "Disconnected";
+            if (lblConnect.Text != status) lblConnect.Text = status;
+            lblConnect.ForeColor = connected ? Color.LawnGreen : Color.Firebrick;
+            DrumsTimer.Enabled = connected && !customizeLayout.Checked && !closing;
+            lblDebug.Visible = connected && debugDrumInput.Checked;
+            if (!connected)
+            {
+                ResetControllerInput();
+                // Preserve the user's debug preference through reconnection.
+                lastControllerDiagnostic = null;
+                lblDebug.Text = "DEBUG = Disconnected";
+            }
         }
 
         private void ConnectionTimer_Tick(object sender, EventArgs e)
         {
+            if (closing || customizeLayout.Checked) return;
             try
             {
-                player1.Enabled = XInput.GetCapabilities(0, DeviceQueryType.Any, out _);
-                player2.Enabled = XInput.GetCapabilities(1, DeviceQueryType.Any, out _);
-                player3.Enabled = XInput.GetCapabilities(2, DeviceQueryType.Any, out _);
-                player4.Enabled = XInput.GetCapabilities(3, DeviceQueryType.Any, out _);
-                stageKitPlayer1.Enabled = player1.Enabled;
-                stageKitPlayer2.Enabled = player2.Enabled;
-                stageKitPlayer3.Enabled = player3.Enabled;
-                stageKitPlayer4.Enabled = player4.Enabled;
-                turnOff.Enabled = player1.Enabled | player2.Enabled | player3.Enabled | player4.Enabled;
-                turnOffAll.Enabled = turnOff.Enabled;
-                //debugDrumInput.Enabled = Drums.IsConnected;
-            }
-            catch (Exception)
-            { }
-            try
-            {
-                if (XInput.GetCapabilities(drumUserIndex, DeviceQueryType.Any, out _))
+                EnsureDrumInputSource();
+                for (int i = 0; i < connectedXInputSlots.Length; i++)
+                    connectedXInputSlots[i] = XInputDrumSource.IsSlotConnected(i);
+                player1.Enabled = stageKitPlayer1.Enabled = connectedXInputSlots[0];
+                player2.Enabled = stageKitPlayer2.Enabled = connectedXInputSlots[1];
+                player3.Enabled = stageKitPlayer3.Enabled = connectedXInputSlots[2];
+                player4.Enabled = stageKitPlayer4.Enabled = connectedXInputSlots[3];
+                turnOff.Enabled = turnOffAll.Enabled = connectedXInputSlots.Any(value => value);
+                if (activeStageKitIndex >= 0 && !connectedXInputSlots[activeStageKitIndex])
                 {
-                    lblConnect.Text = "Connected";
-                    lblConnect.ForeColor = Color.LawnGreen;
-                    DrumsTimer.Enabled = true;
-                    lblDebug.Visible = debugDrumInput.Checked;
-                    /*if (Drums.IsConnected && string.IsNullOrEmpty(DefaultDebuggingText) && debugDrumInput.Checked)
-                    {
-                        DefaultDebuggingText = GetDebugData(Drums.GetState().Gamepad);
-                    }*/
-                    return;
+                    stageKit = null;
+                    activeStageKitIndex = -1;
+                    ledDisplay = new LedDisplay();
                 }
+                SetControllerConnected(drumInputSource is XInputDrumSource
+                    ? connectedXInputSlots[drumUserIndex]
+                    : drumInputSource != null && drumInputSource.IsConnected);
             }
-            catch (Exception)
-            { }
-            lblConnect.Text = "Disconnected";
-            lblConnect.ForeColor = Color.Firebrick;
-            DrumsTimer.Enabled = false;
-            debugDrumInput.Checked = false;
-            lblDebug.Visible = false;
-            DefaultDebuggingText = "";
+            catch (Exception ex)
+            {
+                ReportControllerError(ex);
+                SetControllerConnected(false);
+            }
         }
 
         private void ChangeKit(bool previous)
@@ -738,10 +845,7 @@ namespace RokDrummer
                 DrumVolume = 1.00;
             }
             lblDrumVolume.Text = "Drum Volume: " + (DrumVolume * 100);
-            for (var i = 0; i < DRUM_PARTS; i++)
-            {
-                Bass.BASS_ChannelSetAttribute(DrumKitStreams[i], BASSAttribute.BASS_ATTRIB_VOL, (float)DrumVolume);
-            }
+            if (audioInitialized) drumSamples.SetMasterVolume(DrumVolume);
         }
 
         public void UpdateTrackVolume()
@@ -760,140 +864,68 @@ namespace RokDrummer
             {
                 return;
             }
-            Bass.BASS_ChannelSetAttribute(BassMixer, BASSAttribute.BASS_ATTRIB_VOL, (float)TrackVolume);
+            if (BassMixer != 0)
+                Bass.BASS_ChannelSetAttribute(BassMixer, BASSAttribute.BASS_ATTRIB_VOL, (float)TrackVolume);
         }
-
-        private int CalculateDrumVelocity(Gamepad gamepad)
-        {
-            float rawValue = 0;
-            XInput.GetState(drumUserIndex, out var state);
-            var buttons = state.Gamepad.Buttons;
-            if (buttons.ToString() == "None") return 0;
-            if (buttons.ToString().Contains("A"))
-            {
-                rawValue = gamepad.RightThumbY + 32768;
-            }
-            else if (buttons.ToString().Contains("B"))
-            {
-                rawValue = -gamepad.LeftThumbX + 32768;
-            }
-            else if (buttons.ToString().Contains("X"))
-            {
-                rawValue = -gamepad.RightThumbX + 32768;
-            }
-            else if (buttons.ToString().Contains("Y"))
-            {
-                rawValue = gamepad.LeftThumbY + 32768;
-            }
-            const float Range = 32768.0f;
-            const float DZoneMin = 0.15f;
-            const float DZoneMax = 1.30f;
-            var NewValue = rawValue / Range;
-            if (NewValue < DZoneMin)
-            {
-                NewValue = DZoneMin;
-            }
-            NewValue = NewValue * DZoneMax;
-            return (int)(NewValue * 127.0f);
-        }
-
-        private string GetDebugData(Gamepad gamepad)
-        {
-            var velocity = CalculateDrumVelocity(gamepad);
-            var debug = "DEBUG = Buttons: " + gamepad.Buttons; //+
-                                                               //"   |   LThumb (x,y): " + gamepad.LeftThumbX + "," + gamepad.LeftThumbY +
-                                                               //"   |   RThumb (x,y): " + gamepad.RightThumbX + "," + gamepad.RightThumbY +
-                                                               //"   |   LTrigger: " + gamepad.LeftTrigger +
-                                                               //"   |   RTrigger: " + gamepad.RightTrigger +
-                                                               //"   |   Vel.: " + velocity;// +
-                                                               //"   |   Hash: " + gamepad.GetHashCode();
-            return debug;
-        }
-
-        // Exact combo match within a mask
-        static bool Match(XBtns state, XBtns combo, XBtns mask) => (state & mask) == combo;
-
-        // If you still want “contains” checks for menu nav:
-        static bool Has(XBtns s, XBtns f) => (s & f) == f;
 
         private void DrumsTimer_Tick(object sender, EventArgs e)
         {
+            if (closing || customizeLayout.Checked) return;
             try
             {
-                bool isConnected = XInput.GetState(drumUserIndex, out XState state);
-                if (!isConnected) return; // bail if controller not connected
-
-                XGamepad gamepad = state.Gamepad;
-                int velocity = CalculateDrumVelocity(gamepad);
-                XBtns buttons = gamepad.Buttons;
-
+                EnsureDrumInputSource();
+                if (drumInputSource == null || !drumInputSource.TryRead(controllerFrame))
+                {
+                    SetControllerConnected(false);
+                    return;
+                }
+                if (forceClosedHihat.Checked) controllerFrame.ForceClosedHiHat();
                 if (debugDrumInput.Checked)
                 {
-                    var debug = GetDebugData(gamepad);
-                    if (debug != DefaultDebuggingText) lblDebug.Text = debug;
+                    if (drumInputSource.HasDiagnosticActivity)
+                        lastControllerDiagnostic = drumInputSource.GetDiagnosticText(controllerFrame);
+                    var debug = lastControllerDiagnostic ?? drumInputSource.GetDiagnosticText(controllerFrame);
+                    if (lblDebug.Text != debug) lblDebug.Text = debug;
                 }
 
-                // D-Pad actions (use flags, not equality)
-                if (Has(buttons, XBtns.DPadLeft) && !STATE_LEFT) ChangeKit(true);
-                else if (Has(buttons, XBtns.DPadRight) && !STATE_RIGHT) ChangeKit(false);
-                else if (Has(buttons, XBtns.DPadUp) && !STATE_UP) UpdateDrumVolume(false);
-                else if (Has(buttons, XBtns.DPadDown) && !STATE_DOWN) UpdateDrumVolume(true);
-                else if (Has(buttons, XBtns.Start) && !STATE_START) btnPlay.PerformClick();
-                // Back button: replace this with whatever your app needs
-                else if (Has(buttons, XBtns.Back))
-                {
-                    //ToggleSomething(); // e.g., toggle metronome, overlay, etc.
-                }
+                var changes = controllerTracker.Advance(controllerFrame);
+                // Preserve priority for simultaneous navigation presses.
+                if ((changes.Navigation & DrumNavigation.PreviousKit) != 0) ChangeKit(true);
+                else if ((changes.Navigation & DrumNavigation.NextKit) != 0) ChangeKit(false);
+                else if ((changes.Navigation & DrumNavigation.VolumeUp) != 0) UpdateDrumVolume(false);
+                else if ((changes.Navigation & DrumNavigation.VolumeDown) != 0) UpdateDrumVolume(true);
+                else if ((changes.Navigation & DrumNavigation.PlayPause) != 0) btnPlay.PerformClick();
 
-                // Inputs
-                CurrentInputState[Drumkit.HiHatClosed] = HitHiHatClosed(buttons)
-                    || (forceClosedHihat.Checked && HitHiHatOpen(buttons));
-
-                CurrentInputState[Drumkit.HiHatOpen] =
-                    !CurrentInputState[Drumkit.HiHatClosed] && !forceClosedHihat.Checked && HitHiHatOpen(buttons);
-
-                CurrentInputState[Drumkit.Ride] = HitRide(buttons);
-                CurrentInputState[Drumkit.Crash] = HitCrash(buttons);
-                CurrentInputState[Drumkit.Flam] = HitFlam(buttons);
-                CurrentInputState[Drumkit.Snare] = !CurrentInputState[Drumkit.Flam] && HitSnare(buttons);
-                CurrentInputState[Drumkit.TomYellow] = !CurrentInputState[Drumkit.Flam] && HitTomYellow(buttons);
-                CurrentInputState[Drumkit.TomBlue] = HitTomBlue(buttons);
-                CurrentInputState[Drumkit.TomGreen] = HitTomGreen(buttons);
-                CurrentInputState[Drumkit.KickPedal] = HitKickPedal(buttons);
-                CurrentInputState[Drumkit.HiHatPedal] = HitHiHatPedal(buttons);
-
-                // Edge tracking
-                STATE_LEFT = Has(buttons, XBtns.DPadLeft);
-                STATE_RIGHT = Has(buttons, XBtns.DPadRight);
-                STATE_UP = Has(buttons, XBtns.DPadUp);
-                STATE_DOWN = Has(buttons, XBtns.DPadDown);
-                STATE_START = Has(buttons, XBtns.Start);
-
-                // Transition handling
-                for (var i = 0; i < DRUM_PARTS; i++)
-                {
-                    if (CurrentInputState[i] != LastInputState[i])
-                    {
-                        if (!STATE_INPUT[i]) PlaySample(i, velocity);
-                        else { STATE_INPUT[i] = false; UpdateDrumHits(i); }
-                    }
-                    LastInputState[i] = CurrentInputState[i];
-                }
+                // Release before playing: open/closed hi-hat and snare/flam
+                // share picture boxes, so a release must not erase a new hit.
+                ReleaseControllerPads(changes.Releases);
+                for (int i = 0; i < DRUM_PARTS; i++)
+                    if ((changes.Hits & (1 << i)) != 0)
+                        PlaySample(i, controllerFrame.Velocity(i));
             }
-            catch { }
+            catch (Exception ex)
+            {
+                ReportControllerError(ex);
+            }
         }
 
         private void UpdateDrumHits(int index)
         {
-            UpdateStageKitLights(index, STATE_INPUT[index]);
             Controls.SetChildIndex(DrumKitComponents[index], 2);
             DrumKitComponents[index].Image = STATE_INPUT[index] ? DrumKitResources[index] : null;
+            try { UpdateStageKitLights(index, STATE_INPUT[index]); }
+            catch (Exception ex) { ReportControllerError(ex); }
         }
 
         private void UpdateStageKitLights(int index, bool state)
         {
-            if (!XInput.GetCapabilities(stageKitIndex, DeviceQueryType.Any, out _) || stageKitDisabled.Checked) return;
-            stageKit = new StageKitController(stageKitIndex + 1);
+            if (stageKitDisabled.Checked || !connectedXInputSlots[stageKitIndex]) return;
+            if (stageKit == null || activeStageKitIndex != stageKitIndex)
+            {
+                StopStageKit();
+                stageKit = new StageKitController(stageKitIndex + 1);
+                activeStageKitIndex = stageKitIndex;
+            }
             switch (index)
             {
                 case 0:
@@ -941,19 +973,19 @@ namespace RokDrummer
             {
                 if (player1.Checked)
                 {
-                    TurnOffController(0);
+                    XInputDrumSource.TurnOff(0);
                 }
                 else if (player2.Checked)
                 {
-                    TurnOffController(1);
+                    XInputDrumSource.TurnOff(1);
                 }
                 else if (player3.Checked)
                 {
-                    TurnOffController(2);
+                    XInputDrumSource.TurnOff(2);
                 }
                 else if (player4.Checked)
                 {
-                    TurnOffController(3);
+                    XInputDrumSource.TurnOff(3);
                 }
             }
             catch (Exception ex)
@@ -966,9 +998,10 @@ namespace RokDrummer
         {
             for (var i = 0; i < 4; i++)
             {
+                if (!connectedXInputSlots[i]) continue;
                 try
                 {
-                    TurnOffController(i);
+                    XInputDrumSource.TurnOff(i);
                 }
                 catch (Exception ex)
                 {
@@ -994,6 +1027,7 @@ namespace RokDrummer
                 stageKitPlayer2_Click(sender, e);
             }
             drumUserIndex = 0;
+            if (initializationComplete) EnsureDrumInputSource();
         }
 
         private void player2_Click(object sender, EventArgs e)
@@ -1005,6 +1039,7 @@ namespace RokDrummer
                 stageKitPlayer1_Click(sender, e);
             }
             drumUserIndex = 1;
+            if (initializationComplete) EnsureDrumInputSource();
         }
 
         private void player3_Click(object sender, EventArgs e)
@@ -1016,6 +1051,7 @@ namespace RokDrummer
                 stageKitPlayer1_Click(sender, e);
             }
             drumUserIndex = 2;
+            if (initializationComplete) EnsureDrumInputSource();
         }
 
         private void player4_Click(object sender, EventArgs e)
@@ -1027,103 +1063,7 @@ namespace RokDrummer
                 stageKitPlayer1_Click(sender, e);
             }
             drumUserIndex = 3;
-        }
-
-        private bool HitSnare(XBtns state)
-        {
-            XBtns snare = FLAGS_SNARE;
-            if (pS3EKit.Checked) snare = FLAGS_SNARE_PS3;
-            else if (pS3GH5Kit.Checked) snare = XBtns.A;
-            else if (rockBand1.Checked) snare = XBtns.B;
-
-            return Match(state, snare, PAD_MASK);
-        }
-
-        private bool HitTomYellow(XBtns state)
-        {
-            if (rockBand1.Checked) return Match(state, XBtns.Y, PAD_MASK);
-
-            if (pS3EKit.Checked)
-                return Match(state, FLAGS_TOM_Y_PS3, PAD_MASK);
-            return Match(state, FLAGS_TOM_Y, PAD_MASK);
-        }
-
-        private bool HitTomBlue(XBtns state)
-        {
-            if (rockBand1.Checked) return Match(state, XBtns.X, PAD_MASK);
-            if (pS3GH5Kit.Checked) return Match(state, XBtns.Y, PAD_MASK);
-
-            if (pS3EKit.Checked)
-                return Match(state, FLAGS_TOM_B_PS3, PAD_MASK);
-            return Match(state, FLAGS_TOM_B, PAD_MASK);
-        }
-
-        private bool HitTomGreen(XBtns state)
-        {
-            if (rockBand1.Checked) return Match(state, XBtns.A, PAD_MASK);
-            if (pS3GH5Kit.Checked) return Match(state, XBtns.B, PAD_MASK);
-
-            if (pS3EKit.Checked)
-                return Match(state, FLAGS_TOM_G_PS3, PAD_MASK);
-            return Match(state, FLAGS_TOM_G, PAD_MASK);
-        }
-
-        private bool HitHiHatOpen(XBtns state)
-        {
-            if (rockBand1.Checked) return false;
-            if (pS3GH5Kit.Checked) return Match(state, XBtns.X, PAD_MASK);
-
-            var hihat = pS3EKit.Checked ? FLAGS_HIHAT_OPEN_PS3 : FLAGS_HIHAT_OPEN;
-            return Match(state, hihat, PAD_MASK);
-        }
-
-        private bool HitHiHatClosed(XBtns state)
-        {
-            if (rockBand1.Checked) return false;
-            var hihat = pS3EKit.Checked ? FLAGS_HIHAT_CLOSED_PS3 : FLAGS_HIHAT_CLOSED;
-            return Match(state, hihat, PAD_MASK);
-        }
-
-        private bool HitRide(XBtns state)
-        {
-            if (rockBand1.Checked) return false;
-            var ride = pS3EKit.Checked ? FLAGS_RIDE_PS3 : FLAGS_RIDE;
-            return Match(state, ride, PAD_MASK);
-        }
-
-        private bool HitCrash(XBtns state)
-        {
-            if (rockBand1.Checked) return false;
-
-            if (pS3GH5Kit.Checked)
-                return Match(state, XBtns.RightShoulder, PAD_MASK);
-
-            if (pS3EKit.Checked)
-                return Match(state, FLAGS_CRASH_PS3, PAD_MASK);
-
-            return Match(state, FLAGS_CRASH, PAD_MASK);
-        }
-
-        private static bool HitKickPedal(XBtns state)
-        {
-            return Match(state, FLAGS_KICK_PEDAL, PAD_MASK);
-        }
-
-        private bool HitHiHatPedal(XBtns state)
-        {
-            if (rockBand1.Checked) return false;
-            var pedal = pS3EKit.Checked ? FLAGS_HIHAT_PEDAL_PS3 : FLAGS_HIHAT_PEDAL;
-            return Match(state, pedal, PAD_MASK);
-        }
-
-        private bool HitFlam(XBtns state)
-        {
-            // Flam = simultaneous snare + Y-tom exact combos
-            XBtns snare = FLAGS_SNARE, tomY = FLAGS_TOM_Y;
-            if (pS3EKit.Checked) { snare = FLAGS_SNARE_PS3; tomY = FLAGS_TOM_Y_PS3; }
-            else if (rockBand1.Checked) { snare = XBtns.B; tomY = XBtns.Y; }
-
-            return Match(state, snare | tomY, PAD_MASK);
+            if (initializationComplete) EnsureDrumInputSource();
         }
 
         private void picHitYC_MouseDown(object sender, MouseEventArgs e)
@@ -1255,63 +1195,137 @@ namespace RokDrummer
 
         private void frmMain_Shown(object sender, EventArgs e)
         {
-            var drumKitsPath = Application.StartupPath + "\\kits\\";
-            var kits = Directory.GetDirectories(drumKitsPath);
-            if (kits.Any())
+            if (!audioInitialized)
             {
-                DrumKits = kits.ToList();
-                DrumKits.Sort();
-                foreach (var kit in DrumKits)
-                {
-                    cboKits.Items.Add(kit.Replace(drumKitsPath, ""));
-                }
-                cboKits.Enabled = true;
+                MessageBox.Show(initializationError ?? "Audio initialization failed.", AppName,
+                    MessageBoxButtons.OK, MessageBoxIcon.Error);
+                Close();
+                return;
             }
-            LoadConfig();
-            FixImageTransparency();
-            UpdateTrackStyle();
-            Controls.SetChildIndex(panelControls, 1);
-            Controls.SetChildIndex(menuStrip, 1);
-            ConnectionTimer.Enabled = true;
-            updater.RunWorkerAsync();
-            if (EmulatorFiles.All(file => File.Exists(Application.StartupPath + "\\emu\\" + file))) return;
-            MessageBox.Show("One or more of the required emulator files are missing, will not be able to work with Wii or PS3 drums!",
-                AppName, MessageBoxButtons.OK, MessageBoxIcon.Error);
-            pS3EKit.Enabled = false;
-            if (!pS3EKit.Checked) return;
-            rockBand2.Checked = true;
-            UpdateDrumKit();
+            try
+            {
+                var drumKitsPath = Application.StartupPath + "\\kits\\";
+                var kits = Directory.GetDirectories(drumKitsPath);
+                if (kits.Any())
+                {
+                    DrumKits = kits.ToList();
+                    DrumKits.Sort();
+                    foreach (var kit in DrumKits)
+                    {
+                        cboKits.Items.Add(kit.Replace(drumKitsPath, ""));
+                    }
+                    cboKits.Enabled = true;
+                }
+                LoadConfig();
+                FixImageTransparency();
+                UpdateTrackStyle();
+                Controls.SetChildIndex(panelControls, 1);
+                Controls.SetChildIndex(menuStrip, 1);
+                initializationComplete = true;
+                ConnectionTimer.Enabled = true;
+                updater.RunWorkerAsync();
+                if (EmulatorFiles.All(file => File.Exists(Application.StartupPath + "\\emu\\" + file))) return;
+                MessageBox.Show("One or more of the required emulator files are missing, will not be able to work with Wii or PS3 drums!",
+                    AppName, MessageBoxButtons.OK, MessageBoxIcon.Error);
+                pS3EKit.Enabled = false;
+                if (!pS3EKit.Checked) return;
+                rockBand2.Checked = true;
+                UpdateDrumKit();
+            }
+            catch (Exception ex)
+            {
+                initializationComplete = false;
+                Trace.WriteLine(ex);
+                MessageBox.Show("Error starting Rok Drummer: " + ex.Message, AppName,
+                    MessageBoxButtons.OK, MessageBoxIcon.Error);
+                Close();
+            }
         }
 
         private void frmMain_FormClosing(object sender, FormClosingEventArgs e)
         {
-            if (!picWorking.Visible && !songPreparer.IsBusy)
+            if (songPreparer.IsBusy)
             {
-                StopStageKit();
-                SaveConfig();
-                Tools.DeleteFile(TempMIDI);
+                MessageBox.Show("Please wait for the current process to finish", AppName,
+                    MessageBoxButtons.OK, MessageBoxIcon.Exclamation);
+                e.Cancel = true;
                 return;
             }
-            MessageBox.Show("Please wait for the current process to finish", AppName, MessageBoxButtons.OK, MessageBoxIcon.Exclamation);
-            e.Cancel = true;
+            if (initializationComplete && !SaveLayout())
+            {
+                e.Cancel = true;
+                return;
+            }
+            closing = true;
+            if (initializationComplete)
+            {
+                try { SaveConfig(); }
+                catch (Exception ex) { Trace.WriteLine(ex); }
+            }
+            DisposeOwnedResources();
+        }
+
+        private void DisposeOwnedResources()
+        {
+            if (resourcesDisposed) return;
+            resourcesDisposed = true;
+            closing = true;
+            ConnectionTimer.Stop();
+            DrumsTimer.Stop();
+            try { drumInputSource?.Dispose(); }
+            catch (Exception ex) { ReportControllerError(ex); }
+            drumInputSource = null;
+            PlaybackTimer.Stop();
+            Metronome.Stop();
+            StopStageKit();
+            if (audioInitialized)
+            {
+                try
+                {
+                    StopBASS();
+                    drumSamples.Dispose();
+                    FreeStream(ref STREAM_METRONOME);
+                    FreeStream(ref STREAM_METRONOME_BEAT);
+                }
+                catch (Exception ex) { Trace.WriteLine(ex); }
+                finally
+                {
+                    Bass.BASS_Free();
+                    audioInitialized = false;
+                }
+            }
+            nautilus.PlayingSongOggData = Array.Empty<byte>();
+            DisposeHighwayCache();
+            picTrack.Image = null;
+            BackgroundImage = null;
+            panelControls.BackgroundImage = null;
+            panelMetronome.BackgroundImage = null;
+            foreach (var box in DrumKitComponents.Distinct()) box.Image = null;
+            var images = new HashSet<Image>(DrumKitResources.Where(image => image != null));
+            foreach (var image in new[] { RESOURCE_BACKGROUND, RESOURCE_PANEL, RESOURCE_TRACK,
+                RESOURCE_TRACK_SOLO, RESOURCE_METRONOME, RESOURCE_SNARE, RESOURCE_TOM_Y,
+                RESOURCE_TOM_B, RESOURCE_TOM_G, RESOURCE_TOM_OD, RESOURCE_CYMBAL_Y,
+                RESOURCE_CYMBAL_B, RESOURCE_CYMBAL_G, RESOURCE_CYMBAL_OD })
+                if (image != null) images.Add(image);
+            foreach (var image in images) image.Dispose();
         }
 
         private void StopStageKit()
         {
-            if (stageKit == null) return;
-            try
-            {
-                stageKit.TurnAllOff();
-            }
-            catch (Exception)
-            { }
+            var previous = stageKit;
+            stageKit = null;
+            activeStageKitIndex = -1;
+            ledDisplay = new LedDisplay();
+            if (previous == null) return;
+            try { previous.TurnAllOff(); }
+            catch (Exception ex) { ReportControllerError(ex); }
         }
 
         private void aboutToolStripMenuItem_Click(object sender, EventArgs e)
         {
             var version = GetAppVersion();
             var message = AppName + "\nVersion: " + version +
-                          "\n© TrojanNemo, 2015-2025\nDedicated to the rhythm community\nCreated for the hell of it, don't expect too much from it!\n\n";
+                          "\n© Nemo, 2015-2026\nDedicated to the rhythm community\nCreated for the hell of it, don't expect too much from it!\n\n";
             var credits = Tools.ReadHelpFile("credits");
             MessageBox.Show(message + credits, "About", MessageBoxButtons.OK, MessageBoxIcon.Information);
         }
@@ -1322,109 +1336,79 @@ namespace RokDrummer
             StopEverything();
         }
 
+        private sealed class UpdateWebClient : WebClient
+        {
+            protected override WebRequest GetWebRequest(Uri address)
+            {
+                var request = base.GetWebRequest(address);
+                request.Timeout = 10000;
+                if (request is HttpWebRequest http) http.ReadWriteTimeout = 10000;
+                return request;
+            }
+        }
+
         private void updater_DoWork(object sender, System.ComponentModel.DoWorkEventArgs e)
         {
-            var path = Application.StartupPath + "\\bin\\update.txt";
-            Tools.DeleteFile(path);
-
-            ServicePointManager.SecurityProtocol = SecurityProtocolType.SystemDefault;
-            using (var client = new WebClient())
-            {
-                try
-                {
-                    client.DownloadFile("https://nemosnautilus.com/drums/update.txt", path);
-                }
-                catch (Exception)
-                {
-                }
-            }
+            using (var client = new UpdateWebClient())
+                e.Result = client.DownloadString("https://nemosnautilus.com/drums/update.txt");
         }
 
         private void updater_RunWorkerCompleted(object sender, System.ComponentModel.RunWorkerCompletedEventArgs e)
         {
-            var path = Application.StartupPath + "\\bin\\update.txt";
-            if (!File.Exists(path))
-            {
-                if (showUpdateMessage)
-                {
-                    MessageBox.Show("Unable to check for updates", AppName, MessageBoxButtons.OK,
-                        MessageBoxIcon.Exclamation);
-                }
-                return;
-            }
-            var thisVersion = GetAppVersion();
-            var newVersion = "v";
-            string newName;
-            string releaseDate;
-            string link;
-            var changeLog = new List<string>();
-            var sr = new StreamReader(path);
+            if (closing || IsDisposed) return;
+            bool manual = showUpdateMessage;
+            showUpdateMessage = false;
             try
             {
-                var line = sr.ReadLine();
-                if (line.ToLowerInvariant().Contains("html"))
+                if (e.Cancelled) return;
+                if (e.Error != null) throw e.Error;
+                var thisVersion = GetAppVersion();
+                string newName, newVersion, releaseDate, link;
+                var changeLog = new List<string>();
+                using (var sr = new StringReader((string)e.Result))
                 {
-                    sr.Dispose();
-                    if (showUpdateMessage)
-                    {
-                        MessageBox.Show("Unable to check for updates", AppName, MessageBoxButtons.OK,
-                            MessageBoxIcon.Exclamation);
-                    }
+                    var line = sr.ReadLine();
+                    if (string.IsNullOrWhiteSpace(line) || line.IndexOf("html", StringComparison.OrdinalIgnoreCase) >= 0)
+                        throw new InvalidDataException("Invalid update response.");
+                    newName = Tools.GetConfigString(line);
+                    newVersion = "v" + Tools.GetConfigString(sr.ReadLine());
+                    releaseDate = Tools.GetConfigString(sr.ReadLine());
+                    link = Tools.GetConfigString(sr.ReadLine());
+                    sr.ReadLine(); // Change Log header
+                    while (sr.Peek() >= 0) changeLog.Add(sr.ReadLine());
+                }
+                if (!Version.TryParse(thisVersion.TrimStart('v'), out var current) ||
+                    !Version.TryParse(newVersion.TrimStart('v'), out var latest))
+                    throw new InvalidDataException("Invalid update version.");
+                if (latest <= current)
+                {
+                    if (manual)
+                        MessageBox.Show(latest == current ? "You have the latest version" :
+                            "You have a newer version (" + thisVersion + ") than what is on the server (" + newVersion + "). " +
+                            "No update needed.",
+                            AppName, MessageBoxButtons.OK, MessageBoxIcon.Information);
                     return;
                 }
-                newName = Tools.GetConfigString(line);
-                newVersion += Tools.GetConfigString(sr.ReadLine());
-                releaseDate = Tools.GetConfigString(sr.ReadLine());
-                link = Tools.GetConfigString(sr.ReadLine());
-                sr.ReadLine(); //ignore Change Log header
-                while (sr.Peek() >= 0)
+                using (var form = new Updater())
                 {
-                    changeLog.Add(sr.ReadLine());
+                    form.SetInfo(AppName, thisVersion, newName, newVersion, releaseDate, link, changeLog);
+                    form.ShowDialog(this);
                 }
             }
             catch (Exception ex)
             {
-                if (showUpdateMessage)
-                {
-                    MessageBox.Show("Error parsing update file:\n" + ex.Message, AppName, MessageBoxButtons.OK,
-                        MessageBoxIcon.Exclamation);
-                }
-                sr.Dispose();
-                return;
+                Trace.WriteLine(ex);
+                if (manual)
+                    MessageBox.Show("Unable to check for updates: " + ex.Message, AppName,
+                        MessageBoxButtons.OK, MessageBoxIcon.Exclamation);
             }
-            sr.Dispose();
-            Tools.DeleteFile(path);
-            if (thisVersion.Equals(newVersion))
-            {
-                if (showUpdateMessage)
-                {
-                    MessageBox.Show("You have the latest version", AppName, MessageBoxButtons.OK,
-                        MessageBoxIcon.Information);
-                }
-                return;
-            }
-            var newInt = Convert.ToInt16(newVersion.Replace("v", "").Replace(".", "").Trim());
-            var thisInt = Convert.ToInt16(thisVersion.Replace("v", "").Replace(".", "").Trim());
-            if (newInt <= thisInt)
-            {
-                if (showUpdateMessage)
-                {
-                    MessageBox.Show(
-                        "You have a newer version (" + thisVersion + ") than what's on the server (" + newVersion +
-                        ")\nNo update needed!", AppName, MessageBoxButtons.OK, MessageBoxIcon.Information);
-                }
-                return;
-            }
-            var updaterForm = new Updater();
-            updaterForm.SetInfo(AppName, thisVersion, newName, newVersion, releaseDate, link, changeLog);
-            updaterForm.ShowDialog();
         }
 
         private void playAlongMode_CheckedChanged(object sender, EventArgs e)
         {
             var visible = playAlongMode.Checked;
             lblTrackVolume.Visible = visible;
-            silenceDrumsTrack.Enabled = visible;
+            UpdateDrumMuteAvailability();
             showChartSelection.Enabled = visible;
             autoPlayWithChart.Enabled = visible;
             if (!playAlongMode.Checked)
@@ -1457,163 +1441,87 @@ namespace RokDrummer
             }
             var ofd = new OpenFileDialog
             {
-                Title = "Open song file",
+                Title = "Open Rock Band or Clone Hero / YARG song",
+                Filter = "All song files (*.*)|*.*|Clone Hero / YARG song.ini|song.ini|Chart files|*.mid;*.midi;*.chart|Xbox 360 packages|*.con",
                 InitialDirectory = Environment.CurrentDirectory
             };
             if (ofd.ShowDialog() != DialogResult.OK) return;
             if (string.IsNullOrEmpty(ofd.FileName) || !File.Exists(ofd.FileName)) return;
-            if (VariousFunctions.ReadFileType(ofd.FileName) != XboxFileType.STFS) return;
-            Environment.CurrentDirectory = Path.GetDirectoryName(ofd.FileName);
-            SongFile = ofd.FileName;
-            picWorking.Visible = true;
-            songPreparer.RunWorkerAsync();
+            BeginSongLoad(ofd.FileName);
         }
 
-        private void loadCON()
+        private void BeginSongLoad(string path)
         {
+            if (songPreparer.IsBusy) return;
+            if (string.IsNullOrWhiteSpace(path) || (!File.Exists(path) && !Directory.Exists(path)))
+            {
+                MessageBox.Show("Please select a Rock Band package, song.ini, notes.mid, notes.chart, or song folder.", AppName, MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                return;
+            }
+
             StopEverything();
-            SongArtist = "";
-            SongTitle = "";
-            SongLength = "";
-            SongLengthDouble = 0.0;
-            if (string.IsNullOrEmpty(SongFile) || !File.Exists(SongFile)) return;
-            Tools.DeleteFile(TempMIDI);
-            if (!Parser.ExtractDTA(SongFile))
-            {
-                MessageBox.Show("Something went wrong extracting the songs.dta file, can't play that song", AppName,
-                    MessageBoxButtons.OK, MessageBoxIcon.Error);
-                return;
-            }
-            if (!Parser.ReadDTA(Parser.DTA) || !Parser.Songs.Any())
-            {
-                MessageBox.Show("Something went wrong reading the songs.dta file, can't play that song", AppName,
-                    MessageBoxButtons.OK, MessageBoxIcon.Error);
-                return;
-            }
-            if (Parser.Songs.Count > 1)
-            {
-                MessageBox.Show("It looks like this is a pack but I can only work with single songs\nUse Quick Pack Editor in C3 CON Tools to split your pack into individual files",
-                    AppName, MessageBoxButtons.OK, MessageBoxIcon.Exclamation);
-                return;
-            }
-            var xPackage = new STFSPackage(SongFile);
-            if (!xPackage.ParseSuccess)
-            {
-                MessageBox.Show("There was an error parsing that song file, can't play that song", AppName,
-                    MessageBoxButtons.OK, MessageBoxIcon.Error);
-                return;
-            }
-            byte[] xMogg;
-            var internal_name = Parser.Songs[0].InternalName;
-            try
-            {
-                var xFile = xPackage.GetFile("songs/" + internal_name + "/" + internal_name + ".mid");
-                if (xFile == null || !xFile.Extract(TempMIDI))
-                {
-                    MessageBox.Show("There was an error extracting the MIDI file, can't play that song", AppName,
-                        MessageBoxButtons.OK, MessageBoxIcon.Error);
-                    xPackage.CloseIO();
-                    return;
-                }
-                xFile = xPackage.GetFile("songs/" + internal_name + "/" + internal_name + ".mogg");
-                if (xFile == null)
-                {
-                    MessageBox.Show("There was an error extracting the audio file, can't play that song", AppName,
-                        MessageBoxButtons.OK, MessageBoxIcon.Error);
-                    xPackage.CloseIO();
-                    return;
-                }
-                xMogg = xFile.Extract();
-            }
-            catch (Exception)
-            {
-                MessageBox.Show("There was an error parsing that song file, can't play that song", AppName,
-                    MessageBoxButtons.OK, MessageBoxIcon.Error);
-                xPackage.CloseIO();
-                return;
-            }
-            xPackage.CloseIO();
-            if (xMogg == null || xMogg.Length == 0)
-            {
-                MessageBox.Show("There was an error extracting the audio file, can't play that song", AppName,
-                        MessageBoxButtons.OK, MessageBoxIcon.Error);
-                xPackage.CloseIO();
-                return;
-            }
-            if (!nautilus.DecM(xMogg, false, false, DecryptMode.ToMemory))
-            {
-                MessageBox.Show("That song is encrypted and I can't play it", AppName, MessageBoxButtons.OK,
-                    MessageBoxIcon.Error);
-                return;
-            }
-            loadMIDI();
-            SongArtist = Parser.Songs[0].Artist;
-            SongTitle = Parser.Songs[0].Name;
-            SongLengthDouble = ProcessMogg();
-            SongLength = Parser.GetSongDuration(SongLengthDouble / 1000.0);
-        }
-
-        private long ProcessMogg()
-        {
-            try
-            {
-                var stream = Bass.BASS_StreamCreateFile(nautilus.GetOggStreamIntPtr(false), 0L, nautilus.PlayingSongOggData.Length,
-                    BASSFlag.BASS_STREAM_DECODE | BASSFlag.BASS_SAMPLE_FLOAT);
-                var len = Bass.BASS_ChannelGetLength(stream);
-                var totaltime = Bass.BASS_ChannelBytes2Seconds(stream, len); // the total time length
-                return (int)(totaltime * 1000);
-            }
-            catch (Exception)
-            {
-            }
-            return 0;
+            panelCharts.Visible = false;
+            picWorking.Visible = true;
+            btnLoad.Enabled = false;
+            lblStatus.Text = "Loading song...";
+            songPreparer.RunWorkerAsync(path);
         }
 
         private void songPreparer_DoWork(object sender, System.ComponentModel.DoWorkEventArgs e)
         {
-            panelCharts.Invoke(new MethodInvoker(() => panelCharts.Visible = false));
-            cboCharts.Invoke(new MethodInvoker(() => cboCharts.Items.Clear()));
-            loadCON();
+            var path = (string)e.Argument;
+            e.Result = FolderSongLoader.IsFolderSong(path) ? FolderSongLoader.Load(path) : CONLoader.Load(path);
         }
 
         private void songPreparer_RunWorkerCompleted(object sender, System.ComponentModel.RunWorkerCompletedEventArgs e)
         {
+            if (closing || IsDisposed) return;
             picWorking.Visible = false;
-            if (string.IsNullOrEmpty(SongTitle) || string.IsNullOrEmpty(SongArtist)) return;
-            panelCharts.Visible = showChartSelection.Checked;
-            cboCharts.Items.Add("Expert (" + MIDITools.MIDI_Chart.DrumsX.ChartedNotes.Count + " notes)");
-            cboCharts.Items.Add("Hard (" + MIDITools.MIDI_Chart.DrumsH.ChartedNotes.Count + " notes)");
-            cboCharts.Items.Add("Medium (" + MIDITools.MIDI_Chart.DrumsM.ChartedNotes.Count + " notes)");
-            cboCharts.Items.Add("Easy (" + MIDITools.MIDI_Chart.DrumsE.ChartedNotes.Count + " notes)");
+            btnLoad.Enabled = true;
+            if (e.Cancelled) { lblStatus.Text = NothingLoaded; return; }
+            if (e.Error != null)
+            {
+                Debug.WriteLine(e.Error);
+                lblStatus.Text = NothingLoaded;
+                MessageBox.Show(e.Error.Message, AppName, MessageBoxButtons.OK, MessageBoxIcon.Error);
+                return;
+            }
+            var loaded = e.Result as LoadedConSong;
+            if (loaded == null)
+            {
+                lblStatus.Text = NothingLoaded;
+                return;
+            }
+            Parser = loaded.Parser;
+            MIDITools = loaded.Midi;
+            folderSong = loaded.FolderSong;
+            nautilus.PlayingSongOggData = loaded.AudioData ?? Array.Empty<byte>();
+            UpdateDrumMuteAvailability();
+            SongArtist = loaded.Metadata.Artist;
+            SongTitle = loaded.Metadata.Name;
+            SongLengthDouble = loaded.DurationSeconds;
+            SongLength = Parser.GetSongDuration(SongLengthDouble);
+            PlaybackSeconds = 0;
+
+            availableDrumCharts.Clear();
+            cboCharts.Items.Clear();
+            foreach (var chart in new[] { MIDITools.MIDI_Chart.DrumsX, MIDITools.MIDI_Chart.DrumsH,
+                MIDITools.MIDI_Chart.DrumsM, MIDITools.MIDI_Chart.DrumsE })
+            {
+                if (chart.ChartedNotes.Count == 0) continue;
+                availableDrumCharts.Add(chart);
+                cboCharts.Items.Add(chart.Name + " (" + chart.ChartedNotes.Count + " notes)");
+            }
             cboCharts.SelectedIndex = 0;
+            panelCharts.Visible = showChartSelection.Checked && playAlongMode.Checked;
+            MetronomeTempo = (int)MIDITools.MIDI_Chart.AverageBPM;
+            UpdateMetronome();
             picTrack.Focus();
+            picTrack.Invalidate();
             lblStatus.Text = "[Ready] \"" + SongTitle + "\" by " + SongArtist;
             lblTime.Text = "0:00 / " + SongLength;
             btnPlay.Enabled = true;
-        }
-
-        private void loadMIDI()
-        {
-            if (!File.Exists(TempMIDI)) return;
-            MIDITools.Initialize();
-            if (!MIDITools.ReadMIDIFile(TempMIDI))
-            {
-                MessageBox.Show("Couldn't read that MIDI file, won't be able to play the drum chart", AppName,
-                    MessageBoxButtons.OK, MessageBoxIcon.Exclamation);
-                Tools.DeleteFile(TempMIDI);
-                StopEverything();
-                return;
-            }
-            Tools.DeleteFile(TempMIDI);
-            if (MIDITools.MIDI_Chart.DrumsX.ChartedNotes.Count != 0)
-            {
-                MetronomeTempo = (int)MIDITools.MIDI_Chart.AverageBPM;
-                UpdateMetronome();
-                return;
-            }
-            MessageBox.Show("That song doesn't have a drums chart, nothing to play", AppName, MessageBoxButtons.OK,
-                MessageBoxIcon.Exclamation);
-            StopEverything();
+            foreach (var warning in Parser.ParseWarnings) Debug.WriteLine(warning);
         }
 
         private void btnPlay_Click(object sender, EventArgs e)
@@ -1628,7 +1536,7 @@ namespace RokDrummer
                         StopStageKit();
                         break;
                     case BASSActive.BASS_ACTIVE_PAUSED:
-                        Bass.BASS_ChannelPlay(BassMixer, false);
+                        CheckBass(Bass.BASS_ChannelPlay(BassMixer, false), "Resuming playback");
                         PlaybackTimer.Enabled = true;
                         btnPlay.Text = "Pause";
                         toolTip1.SetToolTip(btnPlay, "Pause");
@@ -1639,11 +1547,12 @@ namespace RokDrummer
                         break;
                 }
             }
-            catch (Exception)
+            catch (Exception ex)
             {
-                StartPlayback();
+                HandlePlaybackFailure(ex);
+                return;
             }
-            btnStop.Enabled = true;
+            if (BassMixer != 0) btnStop.Enabled = true;
         }
 
         private void DoPracticeSessions()
@@ -1653,7 +1562,8 @@ namespace RokDrummer
                 lblSection.Text = "";
                 return;
             }
-            lblSection.Text = GetCurrentSection(GetCorrectedTime());
+            var section = GetCurrentSection(GetCorrectedTime());
+            if (lblSection.Text != section) lblSection.Text = section;
         }
 
         private string GetCurrentSection(double time)
@@ -1668,7 +1578,7 @@ namespace RokDrummer
 
         private double GetCorrectedTime()
         {
-            return PlaybackSeconds - ((double)BassBuffer / 1000);
+            return PlaybackSeconds - ((double)BassBuffer / 1000) - (folderSong?.ChartDelaySeconds ?? 0.0);
         }
 
         private void PlaybackTimer_Tick(object sender, EventArgs e)
@@ -1679,7 +1589,10 @@ namespace RokDrummer
                 {
                     // the stream is still playing...
                     var pos = Bass.BASS_ChannelGetPosition(BassStream); // position in bytes
-                    PlaybackSeconds = Bass.BASS_ChannelBytes2Seconds(BassStream, pos); // the elapsed time length
+                    CheckBass(pos >= 0, "Reading playback position");
+                    var seconds = Bass.BASS_ChannelBytes2Seconds(BassStream, pos);
+                    CheckBass(seconds >= 0 && !double.IsInfinity(seconds) && !double.IsNaN(seconds), "Reading playback time");
+                    PlaybackSeconds = seconds;
                     DrawVisuals();
                     UpdateTime();
                     DoPracticeSessions();
@@ -1687,97 +1600,138 @@ namespace RokDrummer
                 else
                 {
                     StopPlayback();
+                    UpdateTime();
                 }
             }
-            catch (Exception)
+            catch (Exception ex)
             {
+                HandlePlaybackFailure(ex);
             }
+        }
+
+        private void HandlePlaybackFailure(Exception ex)
+        {
+            Trace.WriteLine(ex);
+            PlaybackTimer.Enabled = false;
+            StopPlayback();
+            UpdateTime();
+            MessageBox.Show(ex.Message, AppName, MessageBoxButtons.OK, MessageBoxIcon.Error);
         }
 
         private void StartPlayback()
         {
-            if (nautilus.PlayingSongOggData.Count() == 0)
-            {
-                MessageBox.Show("Couldn't play that song, sorry", Text, MessageBoxButtons.OK, MessageBoxIcon.Exclamation);
-                StopPlayback();
-                return;
-            }
-
-            // create a decoder for the OGG file
-            BassStream = Bass.BASS_StreamCreateFile(nautilus.GetOggStreamIntPtr(false), 0L, nautilus.PlayingSongOggData.Length,
-                BASSFlag.BASS_STREAM_DECODE | BASSFlag.BASS_SAMPLE_FLOAT);
-            var channel_info = Bass.BASS_ChannelGetInfo(BassStream);
-
-            // create a stereo mixer with same frequency rate as the input file
-            BassMixer = BassMix.BASS_Mixer_StreamCreate(channel_info.freq, 2, BASSFlag.BASS_MIXER_END);
-            BassMix.BASS_Mixer_StreamAddChannel(BassMixer, BassStream, BASSFlag.BASS_MIXER_MATRIX);
-
-            //get and apply channel matrix
-            var matrix = Tools.GetChannelMatrix(Parser.Songs[0], channel_info.chans,
-                (silenceDrumsTrack.Checked ? "" : "drums|") + "bass|guitar|vocals|keys|backing");
-            BassMix.BASS_Mixer_ChannelSetMatrix(BassStream, matrix);
-
-            //set location
-            BassMix.BASS_Mixer_ChannelSetPosition(BassStream,
-                Bass.BASS_ChannelSeconds2Bytes(BassStream, PlaybackSeconds));
-
-            //apply volume correction to entire track
-            Bass.BASS_ChannelSetAttribute(BassMixer, BASSAttribute.BASS_ATTRIB_VOL, (float)TrackVolume);
-
-            //start mix playback
-            Bass.BASS_ChannelPlay(BassMixer, true);
-
-            PlaybackTimer.Enabled = true;
-            btnPlay.Text = "Pause";
-            toolTip1.SetToolTip(btnPlay, "Pause");
-            lblStatus.Text = "[Playing] \"" + SongTitle + "\" by " + SongArtist;
-        }
-
-        private void StopPlayback(bool Pause = false)
-        {
+            if (!audioInitialized || closing) return;
+            if (folderSong == null && (nautilus.PlayingSongOggData == null || nautilus.PlayingSongOggData.Length == 0)) return;
             try
             {
-                PlaybackTimer.Enabled = false;
-                if (Pause)
+                StopBASS();
+                if (folderSong != null)
                 {
-                    if (!Bass.BASS_ChannelPause(BassMixer))
-                    {
-                        MessageBox.Show("Error pausing playback\n" + Bass.BASS_ErrorGetCode());
-                    }
-                    lblStatus.Invoke(
-                        new MethodInvoker(() => lblStatus.Text = "[Paused] \"" + SongTitle + "\" by " + SongArtist));
+                    if (PlaybackSeconds >= SongLengthDouble) PlaybackSeconds = 0;
+                    folderAudioSession = new FolderAudioSession(folderSong, Math.Max(0, PlaybackSeconds), silenceDrumsTrack.Checked);
+                    BassMixer = folderAudioSession.Mixer;
+                    BassStream = folderAudioSession.ClockStream;
                 }
                 else
                 {
-                    StopBASS();
-                    PlaybackSeconds = 0;
-                    lblStatus.Invoke(
-                        new MethodInvoker(() => lblStatus.Text = "[Ready] \"" + SongTitle + "\" by " + SongArtist));
-                    lblSection.Invoke(new MethodInvoker(() => lblSection.Text = ""));
-                    for (var i = 0; i < DRUM_PARTS; i++)
-                    {
-                        DrumKitComponents[i].Image = null;
-                        STATE_INPUT[i] = false;
-                    }
-                    ResetPlayedNotes();
+                    var audioPointer = nautilus.GetOggStreamIntPtr(false);
+                    audioPointerAllocated = true;
+                    BassStream = Bass.BASS_StreamCreateFile(audioPointer, 0L,
+                        nautilus.PlayingSongOggData.Length, BASSFlag.BASS_STREAM_DECODE | BASSFlag.BASS_SAMPLE_FLOAT);
+                    CheckBass(BassStream != 0, "Opening audio");
+                    var info = Bass.BASS_ChannelGetInfo(BassStream);
+                    CheckBass(info != null, "Reading audio channel information");
+                    BassMixer = BassMix.BASS_Mixer_StreamCreate(info.freq, 2, BASSFlag.BASS_MIXER_END);
+                    CheckBass(BassMixer != 0, "Creating stereo mixer");
+                    CheckBass(BassMix.BASS_Mixer_StreamAddChannel(BassMixer, BassStream, BASSFlag.BASS_MIXER_MATRIX),
+                        "Adding audio to mixer");
+                    var matrix = Tools.GetChannelMatrix(Parser.Songs[0], info.chans,
+                        (silenceDrumsTrack.Checked ? "" : "drums|") + "bass|guitar|vocals|keys|backing");
+                    CheckBass(BassMix.BASS_Mixer_ChannelSetMatrix(BassStream, matrix), "Applying channel matrix");
+                    double time = Math.Max(0, Math.Min(PlaybackSeconds, SongLengthDouble));
+                    CheckBass(BassMix.BASS_Mixer_ChannelSetPosition(BassStream, Bass.BASS_ChannelSeconds2Bytes(BassStream, time)),
+                        "Seeking audio");
                 }
+                CheckBass(Bass.BASS_ChannelSetAttribute(BassMixer, BASSAttribute.BASS_ATTRIB_VOL, (float)TrackVolume),
+                    "Setting playback volume");
+                CheckBass(Bass.BASS_ChannelPlay(BassMixer, true), "Starting playback");
+                PlaybackTimer.Enabled = true;
+                btnPlay.Text = "Pause";
+                toolTip1.SetToolTip(btnPlay, "Pause");
+                lblStatus.Text = "[Playing] \"" + SongTitle + "\" by " + SongArtist;
             }
-            catch (Exception)
+            catch (Exception ex)
             {
+                PlaybackTimer.Enabled = false;
+                StopBASS();
+                btnPlay.Text = "Play";
+                toolTip1.SetToolTip(btnPlay, "Play");
+                lblStatus.Text = "[Ready] \"" + SongTitle + "\" by " + SongArtist;
+                MessageBox.Show(ex.Message, AppName, MessageBoxButtons.OK, MessageBoxIcon.Error);
             }
-            btnPlay.Invoke(new MethodInvoker(() => btnPlay.Text = "Play"));
-            btnPlay.BeginInvoke(new Action(() => toolTip1.SetToolTip(btnPlay, "Play")));
+        }
+
+        private static void CheckBass(bool success, string operation)
+        {
+            if (!success) throw new InvalidOperationException(operation + ": " + Bass.BASS_ErrorGetCode());
+        }
+        private void StopPlayback(bool Pause = false)
+        {
+            PlaybackTimer.Enabled = false;
+            if (Pause)
+            {
+                CheckBass(BassMixer != 0 && Bass.BASS_ChannelPause(BassMixer), "Pausing playback");
+                lblStatus.Text = "[Paused] \"" + SongTitle + "\" by " + SongArtist;
+            }
+            else
+            {
+                StopBASS();
+                PlaybackSeconds = 0;
+                lblStatus.Text = "[Ready] \"" + SongTitle + "\" by " + SongArtist;
+                lblSection.Text = "";
+                for (var i = 0; i < DRUM_PARTS; i++)
+                {
+                    DrumKitComponents[i].Image = null;
+                    STATE_INPUT[i] = false;
+                }
+                ResetPlayedNotes();
+            }
+            btnPlay.Text = "Play";
+            toolTip1.SetToolTip(btnPlay, "Play");
+            ResetHighwaySpectrum();
+            picTrack.Invalidate();
+        }
+
+        private static void FreeStream(ref int handle)
+        {
+            if (handle == 0) return;
+            int stream = handle;
+            handle = 0;
+            if (!Bass.BASS_StreamFree(stream))
+                Trace.WriteLine("Freeing audio stream: " + Bass.BASS_ErrorGetCode());
         }
 
         private void StopBASS()
         {
             try
             {
-                Bass.BASS_ChannelStop(BassMixer);
-                Bass.BASS_StreamFree(BassMixer);
+                if (folderAudioSession != null)
+                {
+                    var session = folderAudioSession;
+                    folderAudioSession = null;
+                    BassMixer = BassStream = 0;
+                    session.Dispose();
+                }
+                FreeStream(ref BassMixer);
+                FreeStream(ref BassStream);
             }
-            catch (Exception)
+            finally
             {
+                if (audioPointerAllocated)
+                {
+                    nautilus.ReleaseStreamHandle(false);
+                    audioPointerAllocated = false;
+                }
             }
         }
 
@@ -1792,8 +1746,8 @@ namespace RokDrummer
             if (PlaybackSeconds >= 3600)
             {
                 var hours = (int)(PlaybackSeconds / 3600);
-                var minutes = (int)(PlaybackSeconds - (hours * 3600));
-                var seconds = (int)(PlaybackSeconds - (minutes * 60));
+                var minutes = (int)((PlaybackSeconds - (hours * 3600)) / 60);
+                var seconds = (int)(PlaybackSeconds - (hours * 3600) - (minutes * 60));
                 time = hours + ":" + (minutes < 10 ? "0" : "") + minutes + ":" + (seconds < 10 ? "0" : "") + seconds;
             }
             else if (PlaybackSeconds >= 60)
@@ -1812,7 +1766,7 @@ namespace RokDrummer
             }
             else
             {
-                lblTime.Text = lblTime.Text = time + " / " + SongLength;
+                lblTime.Text = time + " / " + SongLength;
             }
         }
 
@@ -1825,8 +1779,9 @@ namespace RokDrummer
         {
             StopPlayback();
             StopStageKit();
-            nautilus.ReleaseStreamHandle();
-            nautilus.PlayingSongOggData = new byte[0];
+            nautilus.PlayingSongOggData = Array.Empty<byte>();
+            folderSong = null;
+            UpdateDrumMuteAvailability();
             PlaybackSeconds = 0;
             SongLengthDouble = 0.0;
             SongLength = "";
@@ -1835,6 +1790,8 @@ namespace RokDrummer
             lblSection.Invoke(new MethodInvoker(() => lblSection.Text = ""));
             UpdateTime();
             picTrack.Invalidate();
+            availableDrumCharts.Clear();
+            ActiveChart = null;
             cboCharts.Invoke(new MethodInvoker(() => cboCharts.Items.Clear()));
             cboCharts.Invoke(new MethodInvoker(() => cboCharts.Text = ""));
             btnStop.Invoke(new MethodInvoker(() => btnStop.Enabled = false));
@@ -1843,17 +1800,34 @@ namespace RokDrummer
             MIDITools.Initialize();
         }
 
+        private void UpdateDrumMuteAvailability()
+        {
+            silenceDrumsTrack.Enabled = playAlongMode.Checked && (folderSong == null || folderSong.CanMuteDrums);
+        }
+
         private void silenceDrumsTrack_Click(object sender, EventArgs e)
         {
             if (string.IsNullOrEmpty(SongArtist) || string.IsNullOrEmpty(SongTitle)) return;
-            var wasPlaying = PlaybackTimer.Enabled;
-            var time = PlaybackSeconds;
-            StopPlayback();
-            if (!wasPlaying) return;
-            PlaybackSeconds = time;
-            StartPlayback();
+            try
+            {
+                if (folderSong != null)
+                {
+                    folderAudioSession?.SetDrumsMuted(folderSong.CanMuteDrums && silenceDrumsTrack.Checked);
+                }
+                else if (BassStream != 0 && BassMixer != 0)
+                {
+                    var info = Bass.BASS_ChannelGetInfo(BassStream);
+                    if (info == null) return;
+                    var matrix = Tools.GetChannelMatrix(Parser.Songs[0], info.chans,
+                        (silenceDrumsTrack.Checked ? "" : "drums|") + "bass|guitar|vocals|keys|backing");
+                    CheckBass(BassMix.BASS_Mixer_ChannelSetMatrix(BassStream, matrix), "Setting drum mute");
+                }
+            }
+            catch (Exception ex)
+            {
+                MessageBox.Show(ex.Message, AppName, MessageBoxButtons.OK, MessageBoxIcon.Error);
+            }
         }
-
         private void HandleDragEnter(object sender, DragEventArgs e)
         {
             if (e.Data.GetDataPresent(DataFormats.FileDrop))
@@ -1864,32 +1838,23 @@ namespace RokDrummer
         {
             if (customizeLayout.Checked)
             {
-                MessageBox.Show("Can't do that while customizing the layout", AppName, MessageBoxButtons.OK,
-                    MessageBoxIcon.Exclamation);
+                MessageBox.Show("Can't do that while customizing the layout", AppName, MessageBoxButtons.OK, MessageBoxIcon.Exclamation);
                 return;
             }
-            var files = (string[])e.Data.GetData(DataFormats.FileDrop);
-            Environment.CurrentDirectory = Path.GetDirectoryName(files[0]);
-            if (VariousFunctions.ReadFileType(files[0]) != XboxFileType.STFS)
-            {
-                MessageBox.Show("That's not a valid file to drop here", AppName, MessageBoxButtons.OK,
-                    MessageBoxIcon.Exclamation);
-                return;
-            }
+            var files = e.Data.GetData(DataFormats.FileDrop) as string[];
+            if (files == null || files.Length == 0 || songPreparer.IsBusy) return;
             if (!playAlongMode.Checked)
             {
                 playAlongMode.Checked = true;
                 playAlongMode_Click(null, null);
             }
-            SongFile = files[0];
-            picWorking.Visible = true;
-            songPreparer.RunWorkerAsync();
+            BeginSongLoad(files[0]);
         }
 
         private void checkForUpdates_Click(object sender, EventArgs e)
         {
             showUpdateMessage = true;
-            updater.RunWorkerAsync();
+            if (!updater.IsBusy) updater.RunWorkerAsync();
         }
 
         private void howToUse_Click(object sender, EventArgs e)
@@ -2156,26 +2121,6 @@ namespace RokDrummer
             }
         }
 
-        private void DrawVisuals()
-        {
-            if (MIDITools.MIDI_Chart == null || MIDITools.MIDI_Chart.DrumsX.ChartedNotes.Count == 0)
-            {
-                return;
-            }
-            var isSolo = MIDITools.MIDI_Chart.DrumsX.Solos != null &&
-                         MIDITools.MIDI_Chart.DrumsX.Solos.Any(
-                             solo => solo.MarkerBegin <= PlaybackSeconds && solo.MarkerEnd > PlaybackSeconds);
-            if (isSolo && picTrack.Image != RESOURCE_TRACK_SOLO)
-            {
-                picTrack.Image = RESOURCE_TRACK_SOLO;
-            }
-            else if (!isSolo && picTrack.Image != RESOURCE_TRACK)
-            {
-                picTrack.Image = RESOURCE_TRACK;
-            }
-            picTrack.Invalidate();
-        }
-
         private void UpdateNoteState(int note, bool isTom)
         {
             var index = -1;
@@ -2257,160 +2202,6 @@ namespace RokDrummer
             PlaySample(index, 100);
         }
 
-        private void DrawFills(Graphics graphics)
-        {
-            if (MIDITools.MIDI_Chart.DrumsX.Fills.Count == 0 && MIDITools.MIDI_Chart.DrumsX.Overdrive.Count == 0)
-                return;
-            var correctedTime = GetCorrectedTime();
-            var fillColor = Color.FromArgb(127, ChartGreen.R, ChartGreen.G, ChartGreen.B);
-            foreach (var fill in MIDITools.MIDI_Chart.DrumsX.Fills)
-            {
-                if (fill.MarkerEnd <= correctedTime) continue;
-                if (fill.MarkerBegin > correctedTime + PlaybackWindow) break;
-                DrawFill(graphics, fill, correctedTime, fillColor);
-                break;
-            }
-            foreach (var OD in MIDITools.MIDI_Chart.DrumsX.Overdrive)
-            {
-                if (OD.MarkerEnd <= correctedTime) continue;
-                if (OD.MarkerBegin > correctedTime + PlaybackWindow) break;
-                fillColor = Color.FromArgb(127, 255, 255, 255);
-                DrawFill(graphics, OD, correctedTime, fillColor);
-                break;
-            }
-        }
-
-        private void DrawFill(Graphics graphics, SpecialMarker marker, double correctedTime, Color fillColor)
-        {
-            var percent = 1.0 - ((marker.MarkerBegin - correctedTime) / PlaybackWindow);
-            var posBottom = (styleRockBand.Checked ? ChartStart : 0) +
-                            ((styleRockBand.Checked ? ChartGoal - ChartStart : ChartGoal) * percent);
-            var height = ((marker.MarkerEnd - marker.MarkerBegin) / PlaybackWindow) *
-                         (styleVerticalScroll.Checked ? ChartGoal : ChartGoal - ChartStart);
-            var posTop = posBottom - height;
-            double leftTop = NOTE_SPACER;
-            double leftBottom = NOTE_SPACER;
-            double widthTop = picTrack.Width - (NOTE_SPACER * 2);
-            var widthBottom = widthTop;
-            if (styleRockBand.Checked)
-            {
-                var minTop = styleRockBand.Checked ? ChartStart : 0;
-                if (posTop < minTop)
-                {
-                    posTop = minTop;
-                }
-                var percent2 = 1.0 - ((marker.MarkerEnd - correctedTime) / PlaybackWindow);
-                leftBottom = ChartLeft - (ChartLeft * percent);
-                leftTop = ChartLeft - (ChartLeft * percent2);
-                if (leftTop > ChartLeft)
-                {
-                    leftTop = ChartLeft;
-                }
-                widthTop = picTrack.Width - (leftTop * 2);
-                widthBottom = picTrack.Width - (leftBottom * 2);
-            }
-            var shape = new[]
-            {
-                new Point((int) leftTop, (int) posTop), new Point((int) (leftTop + widthTop), (int) posTop),
-                new Point((int) (leftBottom + widthBottom), (int) posBottom),
-                new Point((int) leftBottom, (int) posBottom)
-            };
-            using (var solidBrush = new SolidBrush(fillColor))
-            {
-                graphics.FillPolygon(solidBrush, shape);
-            }
-        }
-          
-        private void DrawNotes(Graphics graphics, bool doKicks)
-        {
-            if (ActiveChart.ChartedNotes.Count == 0) return;
-            var track = ActiveChart;
-            var correctedTime = GetCorrectedTime();
-            for (var z = 0; z < track.ChartedNotes.Count(); z++)
-            {
-                var note = track.ChartedNotes[z];
-                if (note.NoteEnd <= correctedTime)
-                {
-                    if (autoPlayWithChart.Checked && note.NoteEnd + 0.5 <= correctedTime && note.Played && !note.Stopped)
-                    {
-                        UpdateNoteState(note.NoteNumber, note.isTom);
-                        note.Stopped = true;
-                    }
-                    continue;
-                }
-                if (note.NoteStart > correctedTime + PlaybackWindow) break;
-                if (note.NoteColor == Color.Empty)
-                {
-                    note.NoteColor = GetNoteColor(note.NoteNumber);
-                }
-                if (note.NoteColor == ChartOrange && !doKicks) continue;
-                if (note.NoteColor != ChartOrange && doKicks) continue;
-
-                //play along
-                if (autoPlayWithChart.Checked && note.NoteStart <= correctedTime && !note.Played)
-                {
-                    PlayNoteStream(note.NoteNumber, note.isTom);
-                    note.Played = true;
-                }
-
-                var percent = 1.0 - ((note.NoteStart - correctedTime)/PlaybackWindow);
-                var posY = (styleRockBand.Checked ? ChartStart : 0) +
-                           ((styleRockBand.Checked ? ChartGoal - ChartStart : ChartGoal)*percent);
-                var minLeft = styleRockBand.Checked ? ChartLeft - (ChartLeft*percent) : NOTE_SPACER;
-                var img = note.hasOD ? RESOURCE_TOM_OD : RESOURCE_SNARE;
-                var noteLocation = 0;
-                if (note.NoteColor == ChartYellow)
-                {
-                    noteLocation = 1;
-                    img = note.isTom || radioDrums.Checked
-                        ? (note.hasOD ? RESOURCE_TOM_OD : RESOURCE_TOM_Y)
-                        : (note.hasOD ? RESOURCE_CYMBAL_OD : RESOURCE_CYMBAL_Y);
-                }
-                else if (note.NoteColor == ChartBlue)
-                {
-                    noteLocation = 2;
-                    img = note.isTom || radioDrums.Checked
-                        ? (note.hasOD ? RESOURCE_TOM_OD : RESOURCE_TOM_B)
-                        : (note.hasOD ? RESOURCE_CYMBAL_OD : RESOURCE_CYMBAL_B);
-                }
-                else if (note.NoteColor == ChartGreen)
-                {
-                    noteLocation = 3;
-                    img = note.isTom || radioDrums.Checked
-                        ? (note.hasOD ? RESOURCE_TOM_OD : RESOURCE_TOM_G)
-                        : (note.hasOD ? RESOURCE_CYMBAL_OD : RESOURCE_CYMBAL_G);
-                }
-                var note_width = (picTrack.Width - (minLeft*2.0))/4.0;
-                if (styleRockBand.Checked && note_width > img.Width*0.98)
-                {
-                    note_width = img.Width * 0.98;
-                }
-                var note_height = styleRockBand.Checked ? img.Height*(note_width/img.Width) : img.Height;
-                var lane_width = (picTrack.Width - (minLeft*2))/4;
-                var posX = minLeft + (lane_width*noteLocation) + ((lane_width - note_width)/2);
-                if (note.NoteColor == ChartOrange)
-                {
-                    using (var solidBrush = new SolidBrush(note.hasOD ? Color.WhiteSmoke : note.NoteColor))
-                    {
-                        var kick_width = picTrack.Width - (minLeft*2);
-                        var kick_height = styleRockBand.Checked ? KICK_HEIGHT*0.65 : KICK_HEIGHT;
-                        graphics.FillRectangle(solidBrush, Round(minLeft), Round(posY - (kick_height/2)),
-                            Round(kick_width), Round(kick_height));
-                    }
-                }
-                else
-                {
-                    graphics.DrawImage(img, Round(posX), Round(posY - (note_height/2)), Round(note_width),
-                        Round(note_height));
-                }
-            }
-        }
-
-        private static int Round(double value)
-        {
-            return (int) (value + 0.5);
-        }
-
         private Color GetNoteColor(int note_number)
         {
             Color color;
@@ -2480,7 +2271,7 @@ namespace RokDrummer
         private void MetronomeDown_MouseDown(object sender, MouseEventArgs e)
         {
             if (e.Button != MouseButtons.Left) return;
-            MetronomeTempo = ((MetronomeTempo - 10))/10*10;
+            MetronomeTempo = ((MetronomeTempo - 10)) / 10 * 10;
             UpdateMetronome();
         }
 
@@ -2494,7 +2285,7 @@ namespace RokDrummer
             {
                 MetronomeTempo = 500;
             }
-            Metronome.Interval = 60000/MetronomeTempo;
+            Metronome.Interval = 60000 / MetronomeTempo;
             lblTempo.Invoke(
                 new MethodInvoker(() => lblTempo.Text = MetronomeTempo.ToString(CultureInfo.InvariantCulture)));
         }
@@ -2502,7 +2293,7 @@ namespace RokDrummer
         private void MetronomeUp_MouseDown(object sender, MouseEventArgs e)
         {
             if (e.Button != MouseButtons.Left) return;
-            MetronomeTempo = ((MetronomeTempo + 10))/10*10;
+            MetronomeTempo = ((MetronomeTempo + 10)) / 10 * 10;
             UpdateMetronome();
         }
 
@@ -2538,11 +2329,6 @@ namespace RokDrummer
             Process.Start(Application.StartupPath + "\\" + changelog);
         }
 
-        private void c3Forums_Click(object sender, EventArgs e)
-        {
-            Process.Start("https://rhythmgamingworld.com/");
-        }
-
         private void UpdateDrumKitSelection(ToolStripMenuItem item)
         {
             rockBand1.Checked = false;
@@ -2551,8 +2337,10 @@ namespace RokDrummer
             pS3EKit.Checked = false;
             pS3GH5Kit.Checked = false;
             pS4RB4.Checked = false;
+            pcStageTour.Checked = false;
             item.Checked = true;
             UpdateDrumKit();
+            if (initializationComplete) EnsureDrumInputSource();
             if (item != pS3EKit && item != pS3GH5Kit) return;
             SaveConfig();
             Application.Restart();
@@ -2560,15 +2348,7 @@ namespace RokDrummer
 
         private void rockBand1_Click(object sender, EventArgs e)
         {
-            UpdateDrumKitSelection((ToolStripMenuItem) sender);
-        }
-
-        private void picTrack_Paint(object sender, PaintEventArgs e)
-        {
-            if (PlaybackSeconds == 0) return;
-            DrawFills(e.Graphics);
-            DrawNotes(e.Graphics, true);
-            DrawNotes(e.Graphics, false);
+            UpdateDrumKitSelection((ToolStripMenuItem)sender);
         }
 
         private void cboCharts_MouseLeave(object sender, EventArgs e)
@@ -2583,28 +2363,10 @@ namespace RokDrummer
 
         private void cboCharts_SelectedIndexChanged(object sender, EventArgs e)
         {
-            switch (cboCharts.SelectedIndex)
-            {
-                case 0:
-                    ActiveChart = MIDITools.MIDI_Chart.DrumsX;
-                    break;
-                case 1:
-                    ActiveChart = MIDITools.MIDI_Chart.DrumsH;
-                    break;
-                case 2:
-                    ActiveChart = MIDITools.MIDI_Chart.DrumsM;
-                    break;
-                case 3:
-                    ActiveChart = MIDITools.MIDI_Chart.DrumsE;
-                    break;
-                default:
-                    ActiveChart = new MIDITrack();
-                    break;
-            }
-            if (ActiveChart.ChartedNotes.Count > 0) return;
-            MessageBox.Show("No notes to draw, select a different chart", AppName, MessageBoxButtons.OK,
-                MessageBoxIcon.Information);
-            cboCharts.SelectedIndex = 0;
+            int index = cboCharts.SelectedIndex;
+            ActiveChart = index >= 0 && index < availableDrumCharts.Count ? availableDrumCharts[index] : null;
+            ResetPlayedNotes();
+            picTrack.Invalidate();
         }
 
         private void ResetPlayedNotes()
@@ -2624,21 +2386,26 @@ namespace RokDrummer
 
         private void autoPlayWithChart_Click(object sender, EventArgs e)
         {
+            ResetControllerInput();
             for (var i = 0; i < DRUM_PARTS; i++)
             {
                 DrumKitComponents[i].Image = null;
                 STATE_INPUT[i] = false;
-                LastInputState[i] = false;
-                CurrentInputState[i] = false;
             }
         }
 
         private void customizeLayout_Click(object sender, EventArgs e)
         {
+            if (!customizeLayout.Checked && !SaveLayout())
+            {
+                customizeLayout.Checked = true;
+                return;
+            }
             ConnectionTimer.Enabled = !customizeLayout.Checked;
             StopEverything();
             if (customizeLayout.Checked)
             {
+                ResetControllerInput();
                 DrumsTimer.Enabled = false;
             }
             panelMetronome.Visible = showMetronome.Checked || customizeLayout.Checked;
@@ -2653,56 +2420,86 @@ namespace RokDrummer
 
         private void picHiHat_MouseMove(object sender, MouseEventArgs e)
         {
-            var box = (PictureBox) sender;
+            var box = (PictureBox)sender;
             if (!customizeLayout.Checked || box.Cursor != Cursors.NoMove2D) return;
-            box.Left = PointToClient(MousePosition).X - (box.Width/2);
-            box.Top = PointToClient(MousePosition).Y - (box.Height/2);
+            MoveLayoutControl(box);
         }
 
         private void panelMetronome_MouseDown(object sender, MouseEventArgs e)
         {
             if (e.Button != MouseButtons.Left || !customizeLayout.Checked) return;
-            var panel = (Panel) sender;
+            var panel = (Panel)sender;
             panel.Cursor = Cursors.NoMove2D;
         }
 
         private void panelMetronome_MouseUp(object sender, MouseEventArgs e)
         {
-            var panel = (Panel) sender;
+            var panel = (Panel)sender;
             panel.Cursor = Cursors.Default;
         }
 
         private void panelMetronome_MouseMove(object sender, MouseEventArgs e)
         {
-            var panel = (Panel) sender;
+            var panel = (Panel)sender;
             if (!customizeLayout.Checked || panel.Cursor != Cursors.NoMove2D) return;
-            panel.Left = PointToClient(MousePosition).X - (panel.Width/2);
-            panel.Top = PointToClient(MousePosition).Y - (panel.Height/2);
+            MoveLayoutControl(panel);
+        }
+
+        private void MoveLayoutControl(Control control)
+        {
+            Point mouse = control.Parent.PointToClient(MousePosition);
+            var position = new Point(mouse.X - control.Width / 2, mouse.Y - control.Height / 2);
+            if (position == control.Location) return;
+            control.Location = position;
+            layoutDirty = true;
         }
 
         private void resetLayout_Click(object sender, EventArgs e)
         {
-            Tools.DeleteFile(LayoutFile);
-            File.Copy(CurrentLayout + "layout.config", LayoutFile);
-            LoadLayout();
+            try
+            {
+                if (File.Exists(CurrentLayoutSettingsFile)) File.Delete(CurrentLayoutSettingsFile);
+                LoadLayout();
+            }
+            catch (Exception ex)
+            {
+                MessageBox.Show("Could not reset layout:\n" + ex.Message,
+                    AppName, MessageBoxButtons.OK, MessageBoxIcon.Warning);
+            }
         }
 
         private void doubleBassPedal_Click(object sender, EventArgs e)
         {
-            var sound = ActiveDrumKit + (doubleBassPedal.Checked ? "kick" : "hihat_kick") + ".wav";
-            if (!File.Exists(sound)) return;
-            DrumKitStreams[Drumkit.HiHatPedal] = Bass.BASS_StreamCreateFile(sound, 0L, 0L, BASSFlag.BASS_SAMPLE_FLOAT);
+            if (!audioInitialized || closing || string.IsNullOrEmpty(ActiveDrumKit)) return;
+            var sound = Path.Combine(ActiveDrumKit, (doubleBassPedal.Checked ? "kick" : "hihat_kick") + ".wav");
+            var error = drumSamples.ReplacePad(Drumkit.HiHatPedal, sound);
+            if (error != null)
+                MessageBox.Show(error, AppName, MessageBoxButtons.OK, MessageBoxIcon.Warning);
         }
 
         private void ChangeLayout(string layout)
         {
-            var file = LayoutPath + layout + "\\layout.config";
-            if (!File.Exists(file)) return;
-            Tools.DeleteFile(LayoutFile);
-            File.Copy(file, LayoutFile);
-            CurrentLayout = LayoutPath + layout + "\\";
-            LoadLayoutImages();
+            string nextLayout = Path.Combine(LayoutPath, layout) + Path.DirectorySeparatorChar;
+            if (string.Equals(layout, CurrentLayoutName, StringComparison.OrdinalIgnoreCase))
+            {
+                UpdateLayoutMenuSelection();
+                return;
+            }
+            if (!File.Exists(Path.Combine(nextLayout, "layout.config")) || !SaveLayout())
+            {
+                UpdateLayoutMenuSelection();
+                return;
+            }
+            var oldLayout = CurrentLayout;
+            CurrentLayout = nextLayout;
+            if (!LoadLayoutImages())
+            {
+                CurrentLayout = oldLayout;
+                UpdateLayoutMenuSelection();
+                return;
+            }
             LoadLayout();
+            UpdateLayoutMenuSelection();
         }
 
         private void layoutIon_Click(object sender, EventArgs e)
@@ -2743,32 +2540,8 @@ namespace RokDrummer
             layoutCustom.Checked = false;
             layoutTron.Checked = false;
             layoutGH5.Checked = false;
-            ((ToolStripMenuItem) sender).Checked = true;
-        }
-
-    private void styleVerticalScroll_Click(object sender, EventArgs e)
-        {
-            styleVerticalScroll.Checked = true;
-            styleRockBand.Checked = false;
-            UpdateTrackStyle();
-        }
-
-        private void styleRockBand_Click(object sender, EventArgs e)
-        {
-            styleVerticalScroll.Checked = false;
-            styleRockBand.Checked = true;
-            UpdateTrackStyle();
-        }
-
-        private void UpdateTrackStyle()
-        {
-            PlaybackWindow = styleVerticalScroll.Checked ? 2.0 : 1.5;//rock band style is a tiny bit faster
-            var res = Application.StartupPath + "\\res\\";
-            var track = styleRockBand.Checked ? "track2" : "track";
-            RESOURCE_TRACK = (Bitmap)Tools.NemoLoadImage(res + track + ".jpg");
-            RESOURCE_TRACK_SOLO = (Bitmap)Tools.NemoLoadImage(res + track + "_solo.jpg");
-            picTrack.Image = RESOURCE_TRACK;
-            panelHitBox.Visible = false;
+            layoutStageTour.Checked = false;
+            ((ToolStripMenuItem)sender).Checked = true;
         }
 
         private void layoutGH5_Click(object sender, EventArgs e)
@@ -2780,6 +2553,7 @@ namespace RokDrummer
         private void debugDrumInput_Click(object sender, EventArgs e)
         {
             lblDebug.Visible = debugDrumInput.Checked && DrumsTimer.Enabled;
+            lastControllerDiagnostic = null;
             lblDebug.Text = "DEBUG = ";
         }
 
@@ -2789,7 +2563,7 @@ namespace RokDrummer
             Clipboard.SetText(lblDebug.Text);
             MessageBox.Show("Debugging info copied to clipboard", AppName, MessageBoxButtons.OK, MessageBoxIcon.Information);
         }
-        
+
         private void UncheckAllStageKits()
         {
             stageKitPlayer1.Checked = false;
@@ -2807,6 +2581,7 @@ namespace RokDrummer
             {
                 player2_Click(sender, e);
             }
+            StopStageKit();
             stageKitIndex = 0;
         }
 
@@ -2818,6 +2593,7 @@ namespace RokDrummer
             {
                 player1_Click(sender, e);
             }
+            StopStageKit();
             stageKitIndex = 1;
         }
 
@@ -2829,6 +2605,7 @@ namespace RokDrummer
             {
                 player1_Click(sender, e);
             }
+            StopStageKit();
             stageKitIndex = 2;
         }
 
@@ -2840,6 +2617,7 @@ namespace RokDrummer
             {
                 player1_Click(sender, e);
             }
+            StopStageKit();
             stageKitIndex = 3;
         }
 
@@ -2849,20 +2627,37 @@ namespace RokDrummer
             stageKitDisabled.Checked = true;
             StopStageKit();
         }
+
+        private void layoutStageTour_Click(object sender, EventArgs e)
+        {
+            CheckUncheckLayouts(sender);
+            ChangeLayout("stagetour");
+        }
     }
 
     public class DrumKit
     {
-        public int Snare = 0;
-        public int Flam = 1;
-        public int TomYellow = 2;
-        public int TomBlue = 3;
-        public int TomGreen = 4;
-        public int HiHatOpen = 5;
-        public int HiHatClosed = 6;
-        public int Ride = 7;
-        public int Crash = 8;
-        public int KickPedal = 9;
-        public int HiHatPedal = 10;
+        public int Snare = (int)DrumPad.Snare;
+        public int Flam = (int)DrumPad.Flam;
+        public int TomYellow = (int)DrumPad.TomYellow;
+        public int TomBlue = (int)DrumPad.TomBlue;
+        public int TomGreen = (int)DrumPad.TomGreen;
+        public int HiHatOpen = (int)DrumPad.HiHatOpen;
+        public int HiHatClosed = (int)DrumPad.HiHatClosed;
+        public int Ride = (int)DrumPad.Ride;
+        public int Crash = (int)DrumPad.Crash;
+        public int KickPedal = (int)DrumPad.KickPedal;
+        public int HiHatPedal = (int)DrumPad.HiHatPedal;
     }
 }
+
+
+
+
+
+
+
+
+
+
+

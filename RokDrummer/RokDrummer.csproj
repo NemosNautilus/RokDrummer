@@ -1,4 +1,4 @@
-﻿<?xml version="1.0" encoding="utf-8"?>
+<?xml version="1.0" encoding="utf-8"?>
 <Project ToolsVersion="12.0" DefaultTargets="Build" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
   <PropertyGroup>
     <Configuration Condition=" '$(Configuration)' == '' ">Debug</Configuration>
@@ -63,10 +63,10 @@
     <ApplicationIcon>drummerlogo.ico</ApplicationIcon>
   </PropertyGroup>
   <PropertyGroup>
-    <ManifestCertificateThumbprint>36EF5DF459513BB0E1420933011C69F8220CE295</ManifestCertificateThumbprint>
+    <ManifestCertificateThumbprint>821B1C9A6EA7FCADED3C5A4790D754648E008BC3</ManifestCertificateThumbprint>
   </PropertyGroup>
   <PropertyGroup>
-    <ManifestKeyFile>RokDrummer_3_TemporaryKey.pfx</ManifestKeyFile>
+    <ManifestKeyFile>RokDrummer_TemporaryKey.pfx</ManifestKeyFile>
   </PropertyGroup>
   <PropertyGroup>
     <GenerateManifests>true</GenerateManifests>
@@ -84,36 +84,43 @@
   <ItemGroup>
     <Reference Include="Bass.Net">
       <HintPath>.\Bass.Net.dll</HintPath>
+      <Private>True</Private>
     </Reference>
     <Reference Include="NAudio, Version=1.7.2.19, Culture=neutral, processorArchitecture=x86">
       <SpecificVersion>False</SpecificVersion>
       <HintPath>.\NAudio.dll</HintPath>
+      <Private>True</Private>
     </Reference>
-    <Reference Include="NautilusFREE, Version=3.2.0.0, Culture=neutral, processorArchitecture=MSIL">
+    <Reference Include="nautilusFREE, Version=3.5.0.0, Culture=neutral, processorArchitecture=MSIL">
       <SpecificVersion>False</SpecificVersion>
-      <HintPath>..\..\..\..\Visual Studio 2022\Projects\Magma\Magma\bin\Debug\bin\NautilusFREE.dll</HintPath>
+      <HintPath>.\nautilusFREE.dll</HintPath>
+      <Private>True</Private>
     </Reference>
     <Reference Include="System" />
     <Reference Include="System.Core" />
-    <Reference Include="System.Xml.Linq" />
-    <Reference Include="System.Data.DataSetExtensions" />
-    <Reference Include="Microsoft.CSharp" />
-    <Reference Include="System.Data" />
-    <Reference Include="System.Deployment" />
     <Reference Include="System.Drawing" />
     <Reference Include="System.Windows.Forms" />
-    <Reference Include="System.Xml" />
   </ItemGroup>
   <ItemGroup>
+    <Compile Include="CloneHeroChart.cs" />
+    <Compile Include="CONLoader.cs" />
+    <Compile Include="DrumInput.cs" />
+    <Compile Include="DrumSampleBank.cs" />
     <Compile Include="DTAParser.cs" />
+    <Compile Include="FolderSongLoader.cs" />
+    <Compile Include="frmMain.Highway.cs">
+      <SubType>Form</SubType>
+    </Compile>
     <Compile Include="HelpForm.cs">
       <SubType>Form</SubType>
     </Compile>
     <Compile Include="HelpForm.designer.cs">
       <DependentUpon>HelpForm.cs</DependentUpon>
     </Compile>
+    <Compile Include="MidiCompatibility.cs" />
     <Compile Include="MIDIStuff.cs" />
     <Compile Include="NemoTools.cs" />
+    <Compile Include="SettingsFile.cs" />
     <Compile Include="StageKit\GamePad.cs" />
     <Compile Include="StageKit\LedColor.cs" />
     <Compile Include="StageKit\LedDisplay.cs" />
@@ -144,6 +151,7 @@
     <Compile Include="x360\STFSDescriptor.cs" />
     <Compile Include="x360\STFSPackage.cs" />
     <Compile Include="x360\STFSStuff.cs" />
+    <Compile Include="XInputDrumSource.cs" />
     <EmbeddedResource Include="frmMain.resx">
       <DependentUpon>frmMain.cs</DependentUpon>
     </EmbeddedResource>
@@ -177,6 +185,7 @@
       <DependentUpon>Settings.settings</DependentUpon>
       <DesignTimeSharedInput>True</DesignTimeSharedInput>
     </Compile>
+    <None Include="RokDrummer_TemporaryKey.pfx" />
   </ItemGroup>
   <ItemGroup>
     <BootstrapperPackage Include=".NETFramework,Version=v4.0,Profile=Client">
@@ -207,9 +216,29 @@
     <Content Include="drummerlogo.ico" />
   </ItemGroup>
   <ItemGroup>
+    <PackageReference Include="BouncyCastle.Cryptography">
+      <Version>2.7.0</Version>
+    </PackageReference>
     <PackageReference Include="Vortice.XInput">
       <Version>2.4.2</Version>
     </PackageReference>
+  </ItemGroup>
+  <ItemGroup>
+    <Content Include="bass.dll">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+    </Content>
+    <Content Include="bassmix.dll">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+    </Content>
+    <Content Include="bassopus.dll" Condition="Exists('bassopus.dll')">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+    </Content>
+    <Content Include="bassflac.dll" Condition="Exists('bassflac.dll')">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+    </Content>
+    <Content Include="bass_aac.dll" Condition="Exists('bass_aac.dll')">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+    </Content>
   </ItemGroup>
   <Import Project="$(MSBuildToolsPath)\Microsoft.CSharp.targets" />
   <!-- To modify your build process, add your task inside one of the targets below and uncomment it. 
